@@ -1386,6 +1386,14 @@
         return;
       }
 
+      // 記錄更新前各排行榜項目的位置，供 FLIP 換位動畫使用
+      const previousPositions = new Map(
+        Array.from(container.querySelectorAll('[data-option-id]')).map(el => [
+          el.dataset.optionId,
+          el.getBoundingClientRect()
+        ])
+      );
+
       container.innerHTML = filteredOptions.map(opt => {
         const voteCount = counts[opt.id] || 0;
         const pct = validTotal > 0 ? Math.round((voteCount / validTotal) * 1000) / 10 : 0;
@@ -1393,7 +1401,8 @@
         const isWinner = maxVotes > 0 && voteCount === maxVotes;
 
         return `
-          <div onclick="${closed ? '' : `castVote('${opt.id}')`}"
+          <div data-option-id="${escapeHtml(opt.id)}"
+               onclick="${closed ? '' : `castVote('${opt.id}')`}"
                class="group relative rounded-xl border-2 transition-all overflow-hidden select-none
                ${isMyChoice ? 'border-line bg-line-light/40 shadow-sm' : 'border-gray-200 bg-white'}
                ${closed ? 'cursor-default opacity-95' : 'cursor-pointer hover:border-line hover:shadow-md active:scale-[0.995]'}">
@@ -1432,6 +1441,45 @@
           </div>
         `;
       }).join('');
+
+      // FLIP 動畫：舊項目平滑移動到新名次；新項目淡入
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion) {
+        container.querySelectorAll('[data-option-id]').forEach((el, index) => {
+          const previous = previousPositions.get(el.dataset.optionId);
+          const current = el.getBoundingClientRect();
+
+          if (previous) {
+            const dx = previous.left - current.left;
+            const dy = previous.top - current.top;
+
+            if (dx || dy) {
+              el.animate(
+                [
+                  { transform: `translate(${dx}px, ${dy}px)` },
+                  { transform: 'translate(0, 0)' }
+                ],
+                {
+                  duration: 560,
+                  easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+                }
+              );
+            }
+          } else {
+            el.animate(
+              [
+                { opacity: 0, transform: 'translateY(12px) scale(0.985)' },
+                { opacity: 1, transform: 'translateY(0) scale(1)' }
+              ],
+              {
+                duration: 380,
+                delay: Math.min(index * 35, 280),
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+              }
+            );
+          }
+        });
+      }
     }
 
     /**
