@@ -1,0 +1,2114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LINE 帳號驗證匿名投票系統 | 一人一票防灌票</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- SheetJS for real .xlsx Excel export & import -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- LINE LIFF SDK v2 -->
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            line: {
+              DEFAULT: '#06C755',
+              dark: '#05b34c',
+              light: '#e8f9ef',
+              border: '#b8eed0'
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f4f6f8;
+      color: #1f2937;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .progress-bar-fill {
+      transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast 通知容器 -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-3">
+        <!-- Brand Logo -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-line flex items-center justify-center text-white shadow-sm">
+              <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
+                <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
+              </svg>
+            </div>
+            <div>
+              <h1 class="font-bold text-lg text-gray-900 leading-tight">LINE 帳號驗證匿名投票系統</h1>
+              <p class="text-xs text-gray-500">需 LINE 驗證防灌票・全程匿名不公開個資・Excel 匯出</p>
+            </div>
+          </div>
+          <!-- LIFF 連線狀態標籤 -->
+          <span id="liff-status-badge" class="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 模擬模式
+          </span>
+        </div>
+
+        <!-- 導覽分頁按鈕（一般投票者預設隱藏，僅管理員解鎖後顯示） -->
+        <nav id="admin-nav-bar" class="hidden items-center bg-gray-100 p-1 rounded-xl overflow-x-auto">
+          <button onclick="switchTab('vote')" id="tab-btn-vote" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-line shadow-sm">
+            <i data-lucide="vote" class="w-4 h-4"></i>
+            <span>投票前台</span>
+          </button>
+          <button onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 transition-all">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+            <span>管理員後台</span>
+          </button>
+          <button onclick="switchTab('guide')" id="tab-btn-guide" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 transition-all">
+            <i data-lucide="book-open" class="w-4 h-4"></i>
+            <span>LINE 串接教學</span>
+          </button>
+          <button onclick="logoutAdmin()" title="鎖定並切換回一般投票者視角" class="flex-none flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 transition-all ml-1">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span>鎖定後台</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- ========================================== -->
+    <!-- 分頁 1：投票前台（模擬 LINE 用戶視角）      -->
+    <!-- ========================================== -->
+    <section id="view-vote" class="space-y-6 animate-fade-in">
+
+      <!-- ========================================== -->
+      <!-- 0. LINE 登入驗證閘道（未登入前強制顯示此畫面） -->
+      <!-- ========================================== -->
+      <div id="line-login-gate" class="bg-white rounded-3xl border border-gray-200 shadow-md overflow-hidden max-w-lg mx-auto my-6 p-7 sm:p-9 text-center space-y-6">
+        <div class="w-16 h-16 rounded-2xl bg-line text-white flex items-center justify-center mx-auto shadow-md">
+          <svg class="w-10 h-10 fill-current" viewBox="0 0 24 24">
+            <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
+          </svg>
+        </div>
+
+        <div class="space-y-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-line-light text-line-dark text-xs font-bold border border-line-border">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> 一人一票防灌票身分驗證
+          </span>
+          <h2 id="gate-poll-title" class="text-xl sm:text-2xl font-bold text-gray-900">2026 年度公司尾牙餐廳票選</h2>
+          <p class="text-xs sm:text-sm text-gray-500 leading-relaxed">
+            為確保投票公平性，請先使用 <strong>LINE 帳號登入驗證</strong> 後再進入投票頁面。<br/>
+            系統僅驗證您的帳號唯一性（一人一票），投票內容全程匿名保密。
+          </p>
+        </div>
+
+        <!-- LINE 官方綠色登入按鈕 -->
+        <button onclick="handleLineLoginClick()" class="w-full py-3.5 px-6 bg-line hover:bg-line-dark active:scale-[0.99] text-white font-bold text-base rounded-2xl shadow-md transition flex items-center justify-center gap-2.5">
+          <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
+            <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
+          </svg>
+          <span>使用 LINE 帳號登入並進入投票</span>
+        </button>
+      </div>
+
+      <!-- ========================================== -->
+      <!-- 1. 已登入後的投票主內容區（登入前預設隱藏）  -->
+      <!-- ========================================== -->
+      <div id="authenticated-vote-area" class="hidden space-y-6">
+
+        <!-- LINE 帳號驗證與模擬切換器卡片 -->
+        <div class="bg-white rounded-2xl border border-line-border shadow-sm overflow-hidden">
+          <div class="bg-line-light px-4 py-2.5 border-b border-line-border flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-line-dark font-semibold text-sm">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>LINE 帳號防灌票驗證區（匿名投票保護）</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="liff-mode-label" class="text-xs bg-white text-line-dark px-2.5 py-0.5 rounded-full border border-line-border font-medium">
+                已完成 LINE 帳號驗證
+              </span>
+              <button onclick="logoutLineUser()" class="text-xs bg-white hover:bg-red-50 text-gray-600 hover:text-red-600 px-2.5 py-0.5 rounded-full border border-gray-300 font-medium transition">
+                登出 LINE 帳號
+              </button>
+            </div>
+          </div>
+
+          <div class="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- 當前登入用戶資訊 -->
+            <div class="flex items-center gap-3.5">
+              <img id="current-user-avatar" src="https://placehold.co/80x80/06C755/FFFFFF?text=L" alt="User Avatar" class="w-12 h-12 rounded-full object-cover border-2 border-line shadow-sm" />
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="current-user-name" class="font-bold text-gray-900 text-base">LINE 驗證用戶</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-800 font-medium">已通過 LINE 官方帳號防灌票驗證</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium inline-flex items-center gap-1">
+                    <i data-lucide="eye-off" class="w-3 h-3"></i> 匿名保護中
+                  </span>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。</p>
+                <p id="current-user-vote-status" class="text-xs font-medium text-line-dark mt-1">尚未投票，請從下方選擇一個項目</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 投票活動主卡片 -->
+        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+          <!-- 狀態與截止時間橫幅 -->
+          <div id="poll-status-banner" class="px-5 py-3 bg-emerald-600 text-white flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-sm font-bold">
+              <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+              <span id="poll-status-text">投票進行中（一人一票，截止前可隨時改投）</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs sm:text-sm font-mono bg-black/20 px-3 py-1 rounded-full">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+              <span id="countdown-display">計算中...</span>
+            </div>
+          </div>
+
+          <div class="p-5 sm:p-7">
+            <!-- 標題與說明 -->
+            <div class="border-b border-gray-100 pb-5">
+              <h2 id="poll-title-display" class="text-xl sm:text-2xl font-bold text-gray-900">2026 年度公司尾牙餐廳票選</h2>
+              <p id="poll-desc-display" class="text-sm text-gray-600 mt-2 leading-relaxed">
+                需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！
+              </p>
+
+              <!-- 統計摘要列 -->
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-4 text-xs sm:text-sm">
+                  <span class="inline-flex items-center gap-1.5 bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg font-medium">
+                    <i data-lucide="users" class="w-4 h-4 text-line"></i>
+                    已參與投票：<strong id="total-voters-count" class="text-gray-900">0</strong> 人
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg font-medium">
+                    <i data-lucide="list-checks" class="w-4 h-4 text-line"></i>
+                    總選項數：<strong id="total-options-count" class="text-gray-900">0</strong> / 100
+                  </span>
+                </div>
+
+                <!-- 選項關鍵字快速搜尋（適合選項多達100個時快速定位） -->
+                <div class="relative w-full sm:w-64">
+                  <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input type="text" id="option-search-input" oninput="renderVoteOptions()" placeholder="搜尋選項名稱或編號..." class="w-full pl-9 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-line" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 投票選項清單容器 -->
+            <div id="vote-options-list" class="mt-5 space-y-3">
+              <!-- JS 動態渲染選項卡片 -->
+            </div>
+
+            <!-- 截止後專屬匯出橫幅 -->
+            <div id="closed-export-cta" class="hidden mt-6 p-5 rounded-2xl bg-gradient-to-r from-gray-800 to-gray-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div>
+                <h3 class="font-bold text-lg flex items-center gap-2">
+                  <i data-lucide="file-spreadsheet" class="w-5 h-5 text-line"></i>
+                  投票已正式截止！匿名統計結果已鎖定
+                </h3>
+                <p class="text-xs sm:text-sm text-gray-300 mt-1">您可以立即下載包含各選項排名、得票數與得票率的匿名統計 Excel 報表。</p>
+              </div>
+              <button onclick="exportToExcel()" class="w-full sm:w-auto px-5 py-2.5 bg-line hover:bg-line-dark text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 whitespace-nowrap">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                下載 Excel 投票結果 (.xlsx)
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- 結束 authenticated-vote-area -->
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 分頁 2：管理員後台（建立與管理投票）        -->
+    <!-- ========================================== -->
+    <section id="view-admin" class="hidden space-y-6 animate-fade-in">
+
+      <!-- 快捷操作與 Excel 匯出工具列 -->
+      <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-gray-900">管理員控制台</h2>
+          <p class="text-xs sm:text-sm text-gray-500 mt-0.5">可設定最多 100 個選項、控制截止時間，並隨時匯出匿名統計 Excel 報表。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="exportToExcel()" class="px-4 py-2 bg-line hover:bg-line-dark text-white text-sm font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            匯出 Excel (.xlsx)
+          </button>
+          <button onclick="exportToCSV()" class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            匯出 CSV
+          </button>
+          <button onclick="confirmResetData()" class="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-600 text-sm font-semibold rounded-xl border border-red-200 transition flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            重置資料
+          </button>
+        </div>
+      </div>
+
+      <!-- 連結分享與管理員密碼安全設定卡片 -->
+      <div class="bg-white rounded-2xl border border-line-border shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-gray-900 text-lg flex items-center gap-2">
+              <i data-lucide="share-2" class="w-5 h-5 text-line"></i>
+              LINE 官方登入綁定、連結分流與管理員密碼設定
+            </h3>
+            <p class="text-xs text-gray-500 mt-0.5">在此貼上 LINE LIFF ID 後，投票者點擊登入按鈕即會真正跳轉至 LINE 官方登入授權頁面。</p>
+          </div>
+          <span id="admin-liff-badge" class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">
+            尚未綁定 LIFF ID
+          </span>
+        </div>
+
+        <!-- LINE LIFF ID 真實登入綁定區 -->
+        <div class="bg-line-light/60 p-4 rounded-xl border border-line-border space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="admin-liff-id-input" class="block text-xs font-bold text-line-dark">
+              必填：LINE Developers LIFF ID（設定後點擊登入才會真正跳轉至 LINE 認證頁）
+            </label>
+            <button onclick="switchTab('guide')" class="text-xs text-line-dark font-bold underline hover:opacity-80">
+              如何免費取得 LIFF ID？查看 3 步驟教學 →
+            </button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="admin-liff-id-input" class="flex-1 bg-white border border-line-border rounded-lg px-3.5 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-line" placeholder="請貼上 LIFF ID，例如：2001234567-AbCdEfGh" />
+            <button onclick="saveLiffIdConfig()" class="px-4 py-2 bg-line hover:bg-line-dark text-white text-xs sm:text-sm font-bold rounded-lg shadow-sm transition whitespace-nowrap">
+              儲存並啟用真實 LINE 登入
+            </button>
+          </div>
+          <p class="text-xs text-gray-600">注意：LINE 官方規定 LIFF 的 Endpoint URL 必須為正式的 <strong>HTTPS 網址</strong>（如 Vercel / Netlify / GitHub Pages），本機預覽 iframe 內無法完成外部 OAuth 跳轉。</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- 複製連結區 -->
+          <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1">1. 一般投票者專用連結（傳到 LINE 群組用・無後台）</label>
+              <div class="flex gap-2">
+                <input type="text" id="share-voter-url" readonly class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-mono text-gray-600 focus:outline-none" />
+                <button onclick="copyShareUrl('voter')" class="px-3 py-1.5 bg-line hover:bg-line-dark text-white text-xs font-bold rounded-lg transition whitespace-nowrap flex items-center gap-1">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製投票連結
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1">2. 操作人員專用後台連結（僅限管理員保存）</label>
+              <div class="flex gap-2">
+                <input type="text" id="share-admin-url" readonly class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-mono text-gray-600 focus:outline-none" />
+                <button onclick="copyShareUrl('admin')" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-lg transition whitespace-nowrap flex items-center gap-1">
+                  <i data-lucide="key" class="w-3.5 h-3.5"></i> 複製後台連結
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 修改管理員密碼區 -->
+          <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 flex flex-col justify-between space-y-3">
+            <div>
+              <label for="admin-password-input" class="block text-xs font-bold text-gray-700 mb-1">管理員登入密碼</label>
+              <div class="flex gap-2">
+                <input type="text" id="admin-password-input" class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-line" placeholder="請設定管理員密碼" />
+                <button onclick="updateAdminPassword()" class="px-3.5 py-1.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold rounded-lg transition whitespace-nowrap">
+                  更新密碼
+                </button>
+              </div>
+            </div>
+            <p class="text-xs text-gray-500">提示：若您正處於「預覽測試」且想確認一般投票者的畫面，可點擊上方導覽列右側的「鎖定後台」。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 投票狀態與截止時間控制卡片 -->
+      <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6">
+        <h3 class="font-bold text-gray-900 text-lg mb-4 flex items-center gap-2">
+          <i data-lucide="timer" class="w-5 h-5 text-line"></i>
+          截止時間與開關控制
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+          <!-- 指定截止日期時間 -->
+          <div class="space-y-1.5">
+            <label for="admin-deadline-input" class="block text-sm font-semibold text-gray-700">自動截止日期與時間</label>
+            <div class="flex gap-2">
+              <input type="datetime-local" id="admin-deadline-input" class="flex-1 bg-white border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-line" />
+              <button onclick="saveDeadline()" class="px-4 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm font-semibold rounded-xl transition whitespace-nowrap">
+                套用時間
+              </button>
+            </div>
+            <p class="text-xs text-gray-500">到達設定時間後系統將自動鎖定投票；若留空則僅依賴手動截止。</p>
+          </div>
+
+          <!-- 手動立即截止 / 重新開放按鈕 -->
+          <div class="bg-gray-50 p-3.5 rounded-xl border border-gray-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-xs font-semibold text-gray-500 block">目前投票狀態</span>
+              <span id="admin-status-indicator" class="font-bold text-base text-emerald-600 mt-0.5 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span> 開放投票中
+              </span>
+            </div>
+            <div class="flex gap-2">
+              <button id="btn-force-close" onclick="toggleManualClose(true)" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                <i data-lucide="lock" class="w-4 h-4"></i> 立即提前截止
+              </button>
+              <button id="btn-reopen" onclick="toggleManualClose(false)" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                <i data-lucide="unlock" class="w-4 h-4"></i> 重新開放投票
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 基本資訊與範本設定 -->
+      <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-bold text-gray-900 text-lg flex items-center gap-2">
+            <i data-lucide="edit-3" class="w-5 h-5 text-line"></i>
+            活動基本設定與範本
+          </h3>
+          <!-- 快速載入範例按鈕 -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-gray-500">一鍵載入範例：</span>
+            <button onclick="loadPreset('restaurant')" class="text-xs bg-line-light hover:bg-green-100 text-line-dark font-semibold px-3 py-1.5 rounded-lg border border-line-border transition">
+              尾牙餐廳票選
+            </button>
+            <button onclick="loadPreset('trip')" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold px-3 py-1.5 rounded-lg border border-blue-200 transition">
+              員工旅遊地點
+            </button>
+            <button onclick="loadPreset('many')" class="text-xs bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold px-3 py-1.5 rounded-lg border border-purple-200 transition">
+              測試 50 個選項
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4">
+          <div>
+            <label for="admin-title-input" class="block text-sm font-semibold text-gray-700 mb-1">投票活動標題</label>
+            <input type="text" id="admin-title-input" oninput="updatePollMeta()" class="w-full border border-gray-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-line" placeholder="請輸入投票標題" />
+          </div>
+          <div>
+            <label for="admin-desc-input" class="block text-sm font-semibold text-gray-700 mb-1">投票規則與說明</label>
+            <textarea id="admin-desc-input" rows="2" oninput="updatePollMeta()" class="w-full border border-gray-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-line" placeholder="請輸入投票說明"></textarea>
+          </div>
+          <div class="bg-gray-50 border border-gray-200 rounded-xl p-3.5 flex items-center gap-3 text-xs text-gray-600">
+            <i data-lucide="shield" class="w-4 h-4 text-line shrink-0"></i>
+            <span>系統已啟用<strong>完全匿名投票機制</strong>：僅驗證 LINE 帳號唯一性以防止灌票，所有前台畫面與匯出報表皆不顯示及不包含任何投票者姓名或 LINE User ID。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 選項管理（支援最高 100 個選項 + Excel 匯入與批次貼上） -->
+      <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-gray-900 text-lg flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-5 h-5 text-line"></i>
+              投票選項管理
+            </h3>
+            <p class="text-xs text-gray-500 mt-0.5">支援逐一新增、調整順序，或透過 Excel / CSV 匯入與批次貼上一次建立多筆選項。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="admin-option-counter" class="px-3 py-1.5 rounded-xl text-sm font-bold bg-line-light text-line-dark border border-line-border">
+              目前已設定 0 / 100 個選項
+            </span>
+          </div>
+        </div>
+
+        <!-- 新增單一選項 & 批次貼上 / Excel 匯入 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
+          <!-- 單筆新增 -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-gray-700 uppercase">新增單一選項</label>
+            <div class="flex gap-2">
+              <input type="text" id="new-option-input" onkeydown="if(event.key==='Enter') addSingleOption()" placeholder="輸入選項名稱後按 Enter 或點擊新增..." class="flex-1 bg-white border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-line" />
+              <button onclick="addSingleOption()" class="px-4 py-2 bg-line hover:bg-line-dark text-white text-sm font-bold rounded-xl transition whitespace-nowrap flex items-center gap-1">
+                <i data-lucide="plus" class="w-4 h-4"></i> 新增
+              </button>
+            </div>
+          </div>
+
+          <!-- 批次匯入（支援 Excel / CSV 檔案與純文字貼上） -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-bold text-gray-700 uppercase">大量匯入選項（上限 100 個）</label>
+              <button onclick="downloadSampleOptionTemplate()" class="text-xs text-blue-600 font-bold hover:underline flex items-center gap-1">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> 下載 Excel 範本
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="openExcelImportModal()" class="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                匯入 Excel / CSV 檔
+              </button>
+              <button onclick="toggleBatchModal()" class="py-2 px-3 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                <i data-lucide="clipboard-paste" class="w-4 h-4 text-line"></i>
+                純文字批次貼上
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 選項管理清單 -->
+        <div class="flex items-center justify-between text-xs text-gray-500 px-1">
+          <span>提示：修改選項名稱會保留該選項已獲得的票數；刪除選項則會清除投給該項的紀錄。</span>
+          <button onclick="clearAllOptions()" class="text-red-600 hover:underline font-medium">清空全部選項</button>
+        </div>
+
+        <div id="admin-options-list" class="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+          <!-- JS 動態渲染選項編輯列 -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 分頁 3：LINE 串接與部署教學                -->
+    <!-- ========================================== -->
+    <section id="view-guide" class="hidden space-y-6 animate-fade-in">
+      <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8 space-y-6">
+        <div class="border-b border-gray-100 pb-4">
+          <span class="inline-block px-3 py-1 rounded-full bg-line-light text-line-dark text-xs font-bold mb-2">真實上線部署指南</span>
+          <h2 class="text-2xl font-bold text-gray-900">如何串接真實 LINE LIFF 並在 LINE 群組進行匿名投票？</h2>
+          <p class="text-sm text-gray-600 mt-1">本網頁已內建完整的 LINE LIFF SDK v2 程式碼介面。只需 3 個免費步驟申請 LIFF ID，即可在 LINE 聊天室中直接開啟並驗證每位成員的 LINE 帳號（僅作為匿名防灌票識別），徹底杜絕重複投票與灌票！</p>
+        </div>
+
+        <!-- 步驟卡片 -->
+        <div class="space-y-5">
+          <div class="flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-line text-white font-bold flex items-center justify-center shrink-0 mt-0.5">1</div>
+            <div class="space-y-1.5">
+              <h3 class="font-bold text-gray-900 text-base">前往 LINE Developers 建立 LINE Login Channel</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">
+                登入 <a href="https://developers.line.biz/console/" target="_blank" class="text-line-dark font-semibold underline">LINE Developers Console</a>，選擇或建立一個 Provider，接著點選 <strong>Create a new channel</strong> 並選擇 <strong>LINE Login</strong>（完全免費）。
+              </p>
+            </div>
+          </div>
+
+          <div class="flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-line text-white font-bold flex items-center justify-center shrink-0 mt-0.5">2</div>
+            <div class="space-y-1.5">
+              <h3 class="font-bold text-gray-900 text-base">新增 LIFF App 並取得 LIFF ID</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">
+                在剛建立的 LINE Login Channel 中切換至 <strong>LIFF</strong> 分頁，點擊 <strong>Add</strong>：
+              </p>
+              <ul class="text-sm text-gray-600 list-disc list-inside bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1">
+                <li><strong>LIFF app name</strong>：輸入「LINE 帳號驗證匿名投票系統」</li>
+                <li><strong>Size</strong>：選擇 <code>Full</code>（全螢幕顯示體驗最佳）</li>
+                <li><strong>Endpoint URL</strong>：填入您部署此網頁的 HTTPS 網址（例如 Vercel / GitHub Pages / Netlify 網址）</li>
+                <li><strong>Scopes</strong>：勾選 <code>profile</code> 與 <code>openid</code></li>
+              </ul>
+              <p class="text-sm text-gray-600">建立完成後，複製畫面上產生的 <strong>LIFF ID</strong>（格式如 <code>2001234567-AbCdEfGh</code>）。</p>
+            </div>
+          </div>
+
+          <div class="flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-line text-white font-bold flex items-center justify-center shrink-0 mt-0.5">3</div>
+            <div class="space-y-2 flex-1">
+              <h3 class="font-bold text-gray-900 text-base">將 LIFF ID 填入本程式碼並分享連結至 LINE 群組</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">
+                打開本 HTML 檔案的 <code>&lt;script&gt;</code> 區塊，找到最上方的 <code>CONFIG.LIFF_ID</code>，將空字串替換為您的真實 LIFF ID：
+              </p>
+              <pre class="bg-gray-900 text-green-400 text-xs sm:text-sm p-4 rounded-xl overflow-x-auto font-mono">const CONFIG = {
+  LIFF_ID: "2001234567-AbCdEfGh", // &lt;-- 填入您的真實 LIFF ID 即可自動啟用真實 LINE 登入！
+  MAX_OPTIONS: 100
+};</pre>
+              <p class="text-sm text-gray-600 leading-relaxed">
+                完成後，只要在 LINE 群組傳送 <code>https://liff.line.me/您的LIFF_ID</code>，群組成員點擊就會在 LINE 內建瀏覽器無縫登入，系統會自動綁定每個人獨一無二的 <code>profile.userId</code>！
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 防灌票與匿名原理說明框 -->
+        <div class="bg-line-light border border-line-border rounded-2xl p-5">
+          <h4 class="font-bold text-line-dark flex items-center gap-2 mb-2">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+            本系統如何確保「必須有 LINE 才能投（防灌票）」同時兼顧「完全匿名」？
+          </h4>
+          <p class="text-sm text-gray-700 leading-relaxed">
+            系統在資料結構上採用 <strong>以 LINE User ID 雜湊鍵值作為唯一去重識別（Key-Value 映射）</strong> 的設計（<code>votes[userId] = { optionId }</code>），確保每位 LINE 用戶在資料庫中永遠只會佔用一筆名額；若截止前點擊其他選項，系統只會覆寫對應的選項編號。同時在所有前端顯示與 Excel 報表匯出中完全剝離個人身分資訊，達成<strong>「需 LINE 驗證一人一票、結果完全匿名公開」</strong>。
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 頁尾與低調的管理員入口 -->
+  <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 mt-4 border-t border-gray-200/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
+    <span>LINE 帳號驗證匿名投票系統・一人一票防灌票保護</span>
+    <button id="footer-admin-login-btn" onclick="openAdminLoginModal()" class="inline-flex items-center gap-1 text-gray-400 hover:text-gray-600 transition py-1 px-2 rounded-lg">
+      <i data-lucide="lock" class="w-3 h-3"></i>
+      <span>操作人員管理後台</span>
+    </button>
+  </footer>
+
+  <!-- 管理員密碼驗證登入 Modal -->
+  <div id="admin-login-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg text-gray-900 flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-line"></i>
+          操作人員身分驗證
+        </h3>
+        <button onclick="closeAdminLoginModal()" class="text-gray-400 hover:text-gray-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-gray-500">此區域僅限活動操作人員進入管理選項、設定截止時間與匯出報表。請輸入管理員密碼：</p>
+      <div>
+        <input type="password" id="admin-login-pwd-input" onkeydown="if(event.key==='Enter') submitAdminLogin()" placeholder="請輸入管理員密碼" class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-line" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeAdminLoginModal()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl">取消</button>
+        <button onclick="submitAdminLogin()" class="px-4 py-2 text-sm font-bold bg-line hover:bg-line-dark text-white rounded-xl shadow-sm">驗證並進入後台</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 批次貼上選項 Modal -->
+  <div id="batch-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg text-gray-900 flex items-center gap-2">
+          <i data-lucide="clipboard-paste" class="w-5 h-5 text-line"></i>
+          批次匯入選項（一行一個）
+        </h3>
+        <button onclick="toggleBatchModal()" class="text-gray-400 hover:text-gray-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-gray-500">請將選項貼入下方文字框，每行代表一個選項。系統會自動過濾空白行，並限制總選項數量不超過 100 個。</p>
+      <textarea id="batch-textarea" rows="8" class="w-full border border-gray-300 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-line" placeholder="例如：&#10;鼎泰豐 信義店&#10;欣葉台菜 創始店&#10;饗食天堂 大直店&#10;老四川巴蜀麻辣燙"></textarea>
+      <div class="flex items-center justify-between pt-2">
+        <label class="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+          <input type="checkbox" id="batch-replace-checkbox" class="rounded text-line focus:ring-line" />
+          <span>覆蓋現有所有選項（不勾選則接續在後方新增）</span>
+        </label>
+        <div class="flex gap-2">
+          <button onclick="toggleBatchModal()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl">取消</button>
+          <button onclick="processBatchImport()" class="px-4 py-2 text-sm font-bold bg-line hover:bg-line-dark text-white rounded-xl shadow-sm">確認匯入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Excel / CSV 檔案匯入選項 Modal -->
+  <div id="excel-import-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 animate-fade-in max-h-[92vh] flex flex-col">
+      <!-- 標題列 -->
+      <div class="flex items-center justify-between border-b border-gray-100 pb-3 shrink-0">
+        <div>
+          <h3 class="font-bold text-lg text-gray-900 flex items-center gap-2">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5 text-line"></i>
+            從 Excel / CSV 檔案匯入投票選項
+          </h3>
+          <p class="text-xs text-gray-500 mt-0.5">支援 .xlsx、.xls、.csv 格式，系統將自動解析並限制總選項上限為 100 個。</p>
+        </div>
+        <button onclick="closeExcelImportModal()" class="text-gray-400 hover:text-gray-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- 內容捲動區 -->
+      <div class="space-y-4 overflow-y-auto pr-1 flex-1">
+        <!-- 下載範本提示列 -->
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-blue-800 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 shrink-0 text-blue-600"></i>
+            <span>不確定 Excel 格式嗎？可先下載標準範本填寫後再上傳。</span>
+          </div>
+          <button onclick="downloadSampleOptionTemplate()" class="text-xs bg-white hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded-lg border border-blue-300 transition flex items-center gap-1 shrink-0">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> 下載「選項匯入範本.xlsx」
+          </button>
+        </div>
+
+        <!-- 檔案拖曳 / 選擇區 -->
+        <div id="excel-dropzone"
+             ondragover="handleExcelDragOver(event)"
+             ondragleave="handleExcelDragLeave(event)"
+             ondrop="handleExcelDrop(event)"
+             onclick="document.getElementById('excel-file-input').click()"
+             class="border-2 border-dashed border-gray-300 hover:border-line bg-gray-50 hover:bg-line-light/30 rounded-2xl p-6 text-center cursor-pointer transition">
+          <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" onchange="handleExcelFileSelect(event)" class="hidden" />
+          <div class="w-12 h-12 rounded-full bg-line-light text-line mx-auto flex items-center justify-center mb-2">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <p id="excel-file-label" class="text-sm font-bold text-gray-800">點擊選擇檔案，或將 Excel / CSV 檔案拖曳至此處</p>
+          <p class="text-xs text-gray-400 mt-1">支援格式：.xlsx, .xls, .csv</p>
+        </div>
+
+        <!-- 解析設定與預覽區（上傳檔案後顯示） -->
+        <div id="excel-parse-config" class="hidden space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
+            <!-- 工作表選擇 -->
+            <div>
+              <label for="excel-sheet-select" class="block text-xs font-bold text-gray-700 mb-1">1. 選擇工作表 (Sheet)</label>
+              <select id="excel-sheet-select" onchange="onExcelSheetChange()" class="w-full text-sm bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-line"></select>
+            </div>
+            <!-- 欄位選擇 -->
+            <div>
+              <label for="excel-col-select" class="block text-xs font-bold text-gray-700 mb-1">2. 選擇選項所在欄位</label>
+              <select id="excel-col-select" onchange="updateExcelPreview()" class="w-full text-sm bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-line"></select>
+            </div>
+            <!-- 跳過首列標題 -->
+            <div class="flex flex-col justify-center">
+              <span class="block text-xs font-bold text-gray-700 mb-1">3. 標題列設定</span>
+              <label class="inline-flex items-center gap-2 text-xs text-gray-700 cursor-pointer bg-white border border-gray-300 rounded-lg px-2.5 py-1.5">
+                <input type="checkbox" id="excel-skip-header" onchange="updateExcelPreview()" checked class="rounded text-line focus:ring-line" />
+                <span>略過第 1 列（標題列）</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 預覽清單 -->
+          <div class="border border-gray-200 rounded-xl overflow-hidden">
+            <div class="bg-gray-100 px-3.5 py-2 flex items-center justify-between text-xs font-bold text-gray-700">
+              <span>解析結果預覽</span>
+              <span id="excel-preview-summary" class="text-line-dark">共偵測到 0 筆有效選項</span>
+            </div>
+            <div id="excel-preview-list" class="max-h-44 overflow-y-auto divide-y divide-gray-100 bg-white text-sm">
+              <!-- JS 動態填入預覽列 -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作列 -->
+      <div class="border-t border-gray-100 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-4 text-xs">
+          <label class="inline-flex items-center gap-1.5 font-semibold text-gray-700 cursor-pointer">
+            <input type="radio" name="excel-import-mode" value="append" checked class="text-line focus:ring-line" />
+            <span>追加至現有選項後方</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 font-semibold text-red-600 cursor-pointer">
+            <input type="radio" name="excel-import-mode" value="replace" class="text-red-600 focus:ring-red-500" />
+            <span>覆蓋全部現有選項</span>
+          </label>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeExcelImportModal()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl">取消</button>
+          <button id="btn-confirm-excel-import" onclick="confirmExcelImport()" disabled class="px-5 py-2 text-sm font-bold bg-line hover:bg-line-dark disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-xl shadow-sm transition">
+            確認匯入選項
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂模擬 LINE 帳號 Modal -->
+  <div id="custom-user-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg text-gray-900">新增模擬 LINE 測試帳號</h3>
+        <button onclick="closeCustomUserModal()" class="text-gray-400 hover:text-gray-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">LINE 顯示名稱</label>
+          <input type="text" id="custom-user-name-input" placeholder="例如：周杰倫" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-line" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">模擬 LINE User ID（選填，留空自動產生）</label>
+          <input type="text" id="custom-user-uid-input" placeholder="例如：U9988_jay_chou" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-line" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeCustomUserModal()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl">取消</button>
+        <button onclick="createCustomMockUser()" class="px-4 py-2 text-sm font-bold bg-line hover:bg-line-dark text-white rounded-xl">建立並切換登入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂確認對話框 Modal (取代原生 confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <h3 id="confirm-modal-title" class="font-bold text-lg text-gray-900">確認操作</h3>
+      <p id="confirm-modal-msg" class="text-sm text-gray-600">確定要執行此操作嗎？</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl">取消</button>
+        <button id="confirm-modal-ok-btn" class="px-4 py-2 text-sm font-bold bg-red-600 hover:bg-red-700 text-white rounded-xl">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 系統設定區：若要正式上線至 LINE，請填入您的真實 LIFF ID
+     * ============================================================================
+     */
+    const CONFIG = {
+      LIFF_ID: "", // <-- 也可直接寫死在程式碼，或由管理員後台介面直接貼上儲存
+      MAX_OPTIONS: 100,
+      STORAGE_KEY: "line_anonymous_poll_v1"
+    };
+
+    // 應用程式全域狀態
+    let appState = {
+      title: "2026 年度公司尾牙餐廳票選",
+      description: "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！",
+      deadline: getDefaultDeadlineISO(), // 預設為 24 小時後
+      manualClosed: false,
+      adminPassword: "leo1007", // 預設管理員密碼
+      liffId: "", // 儲存管理員設定的真實 LIFF ID
+      options: [
+        { id: "opt_1", text: "台北君悅酒店 - 凱菲屋自助餐" },
+        { id: "opt_2", text: "欣葉台菜 創始店（經典桌菜）" },
+        { id: "opt_3", text: "海底撈火鍋 信義店" },
+        { id: "opt_4", text: "金色三麥 美麗華店（精釀啤酒+美式餐點）" },
+        { id: "opt_5", text: "鼎泰豐 101店" }
+      ],
+      // 核心防灌票結構：以 LINE userId 為去重 Key，確保一人永遠只有一票（不公開個人明細）
+      votes: {}
+    };
+
+    let currentUser = null; // 當前登入的 LINE 用戶物件（未通過真實 LINE 登入前保持 null）
+    let isLiffReady = false; // LIFF SDK 是否已完成初始化
+    let isAdminUnlocked = false; // 是否已解鎖管理員權限（預設 false，一般投票者完全看不到後台）
+    let countdownTimer = null;
+
+    // 取得預設截止時間（明天此時）
+    function getDefaultDeadlineISO() {
+      const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 16);
+    }
+
+    // 格式化日期時間字串
+    function formatDateTime(dateObj) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+    }
+
+    // 初始化應用程式
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadStateFromStorage();
+      await initLineAuth();
+      checkAdminAccessOnLoad();
+      syncAdminInputs();
+      renderAll();
+      startCountdownLoop();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    });
+
+    /**
+     * ============================================================================
+     * 0. 前後台權限分離與網址參數分流邏輯
+     * ============================================================================
+     */
+    function checkAdminAccessOnLoad() {
+      const params = new URLSearchParams(window.location.search);
+      const isAdminParam = params.get('admin') === '1' || params.get('mode') === 'admin';
+      const hasSessionAuth = sessionStorage.getItem('line_poll_admin_unlocked') === 'true';
+
+      if (hasSessionAuth) {
+        unlockAdminMode(isAdminParam);
+      } else if (isAdminParam) {
+        // 透過 ?admin=1 專屬連結進入，自動彈出密碼驗證框
+        setTimeout(() => openAdminLoginModal(), 250);
+      } else {
+        // 一般投票者：強制停留在投票前台且隱藏管理導覽列
+        lockAdminMode();
+      }
+    }
+
+    function openAdminLoginModal() {
+      const input = document.getElementById('admin-login-pwd-input');
+      if (input) input.value = '';
+      const modal = document.getElementById('admin-login-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input && input.focus(), 100);
+    }
+
+    function closeAdminLoginModal() {
+      const modal = document.getElementById('admin-login-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function submitAdminLogin() {
+      const inputPwd = document.getElementById('admin-login-pwd-input').value;
+      const validPwd = appState.adminPassword || 'leo1007';
+      if (inputPwd === validPwd) {
+        sessionStorage.setItem('line_poll_admin_unlocked', 'true');
+        closeAdminLoginModal();
+        unlockAdminMode(true);
+        showToast('管理員身分驗證成功！已解鎖操作後台', 'success');
+      } else {
+        showToast('管理員密碼錯誤，無法進入後台！', 'error');
+      }
+    }
+
+    function unlockAdminMode(switchToAdminTab = false) {
+      isAdminUnlocked = true;
+      const nav = document.getElementById('admin-nav-bar');
+      if (nav) {
+        nav.classList.remove('hidden');
+        nav.classList.add('flex');
+      }
+      const footerBtn = document.getElementById('footer-admin-login-btn');
+      if (footerBtn) footerBtn.classList.add('hidden');
+      updateShareUrls();
+      if (switchToAdminTab) {
+        switchTab('admin');
+      }
+    }
+
+    function lockAdminMode() {
+      isAdminUnlocked = false;
+      const nav = document.getElementById('admin-nav-bar');
+      if (nav) {
+        nav.classList.add('hidden');
+        nav.classList.remove('flex');
+      }
+      const footerBtn = document.getElementById('footer-admin-login-btn');
+      if (footerBtn) footerBtn.classList.remove('hidden');
+      // 強制切回投票前台
+      document.getElementById('view-vote').classList.remove('hidden');
+      document.getElementById('view-admin').classList.add('hidden');
+      document.getElementById('view-guide').classList.add('hidden');
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem('line_poll_admin_unlocked');
+      lockAdminMode();
+      showToast('已鎖定管理員後台，目前為一般投票者視角', 'info');
+    }
+
+    function updateShareUrls() {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const voterInput = document.getElementById('share-voter-url');
+      const adminInput = document.getElementById('share-admin-url');
+      if (voterInput) voterInput.value = baseUrl;
+      if (adminInput) adminInput.value = `${baseUrl}?admin=1`;
+    }
+
+    function copyShareUrl(type) {
+      const input = document.getElementById(type === 'admin' ? 'share-admin-url' : 'share-voter-url');
+      if (!input) return;
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast(type === 'admin' ? '已複製「操作人員專用後台連結」' : '已複製「一般投票者專用連結」（不含後台）', 'success');
+      } catch (e) {
+        showToast('複製失敗，請手動全選網址複製', 'error');
+      }
+    }
+
+    function updateAdminPassword() {
+      const newPwd = document.getElementById('admin-password-input').value.trim();
+      if (!newPwd || newPwd.length < 4) {
+        showToast('管理員密碼長度請至少設定 4 個字元', 'error');
+        return;
+      }
+      appState.adminPassword = newPwd;
+      saveStateToStorage();
+      showToast('管理員登入密碼已更新！下次登入請使用新密碼', 'success');
+    }
+
+    // 格式化日期時間字串
+    function formatDateTime(dateObj) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+    }
+
+    /**
+     * ============================================================================
+     * 1. LINE LIFF 真實驗證與登入跳轉邏輯（不允許假登入直接進入投票）
+     * ============================================================================
+     */
+    function getActiveLiffId() {
+      return (appState.liffId || CONFIG.LIFF_ID || "").trim();
+    }
+
+    async function saveLiffIdConfig() {
+      const inputVal = document.getElementById('admin-liff-id-input').value.trim();
+      appState.liffId = inputVal;
+      saveStateToStorage();
+      updateAdminLiffBadge();
+      if (inputVal) {
+        showToast('已儲存 LIFF ID！正在初始化 LINE 官方登入連線...', 'success');
+        await initLineAuth();
+      } else {
+        isLiffReady = false;
+        showToast('已清除 LIFF ID 設定', 'info');
+      }
+    }
+
+    function updateAdminLiffBadge() {
+      const activeId = getActiveLiffId();
+      const adminBadge = document.getElementById('admin-liff-badge');
+      const headerBadge = document.getElementById('liff-status-badge');
+      if (activeId) {
+        if (adminBadge) {
+          adminBadge.className = 'px-2.5 py-1 rounded-full bg-green-50 text-green-700 border border-green-200 text-xs font-bold';
+          adminBadge.textContent = `已綁定 LIFF ID：${activeId}`;
+        }
+        if (headerBadge) {
+          headerBadge.className = 'sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-green-50 text-green-700 border border-green-200';
+          headerBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-green-500"></span> LINE 已設定';
+        }
+      } else {
+        if (adminBadge) {
+          adminBadge.className = 'px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold';
+          adminBadge.textContent = '尚未綁定 LIFF ID';
+        }
+        if (headerBadge) {
+          headerBadge.className = 'sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200';
+          headerBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 待綁定 LINE';
+        }
+      }
+    }
+
+    async function initLineAuth() {
+      const activeLiffId = getActiveLiffId();
+      updateAdminLiffBadge();
+
+      if (!activeLiffId) {
+        isLiffReady = false;
+        currentUser = null;
+        updateLoginGateUI();
+        return;
+      }
+
+      if (typeof liff === 'undefined') {
+        showToast('LINE LIFF SDK 載入失敗，請檢查網路連線', 'error');
+        isLiffReady = false;
+        currentUser = null;
+        updateLoginGateUI();
+        return;
+      }
+
+      try {
+        await liff.init({ liffId: activeLiffId });
+        isLiffReady = true;
+
+        // 若使用者剛從 LINE 官方登入頁授權導回，liff.isLoggedIn() 會為 true
+        if (liff.isLoggedIn()) {
+          const profile = await liff.getProfile();
+          currentUser = {
+            userId: profile.userId,
+            displayName: profile.displayName,
+            pictureUrl: profile.pictureUrl || `https://placehold.co/80x80/06C755/FFFFFF?text=${encodeURIComponent(profile.displayName[0] || 'L')}`
+          };
+          document.getElementById('liff-mode-label').textContent = 'LINE LIFF 官方認證已登入';
+          updateLoginGateUI();
+          renderAll();
+        } else {
+          // 尚未登入 LINE：保持停留在登入閘道，等待點擊按鈕跳轉至 LINE 官方登入
+          currentUser = null;
+          updateLoginGateUI();
+        }
+      } catch (err) {
+        console.error('LIFF 初始化失敗：', err);
+        isLiffReady = false;
+        currentUser = null;
+        updateLoginGateUI();
+        showToast('LINE LIFF 初始化失敗：請確認已部署至 HTTPS 正式網址且 LIFF ID 正確', 'error');
+      }
+    }
+
+    function updateLoginGateUI() {
+      const gateEl = document.getElementById('line-login-gate');
+      const voteAreaEl = document.getElementById('authenticated-vote-area');
+      const gateTitleEl = document.getElementById('gate-poll-title');
+      if (gateTitleEl) gateTitleEl.textContent = appState.title || 'LINE 帳號驗證匿名投票';
+
+      if (currentUser) {
+        gateEl.classList.add('hidden');
+        voteAreaEl.classList.remove('hidden');
+      } else {
+        gateEl.classList.remove('hidden');
+        voteAreaEl.classList.add('hidden');
+      }
+    }
+
+    async function handleLineLoginClick() {
+      const activeLiffId = getActiveLiffId();
+
+      // 1. 尚未設定 LIFF ID 時，阻擋進入並提示設定
+      if (!activeLiffId) {
+        showToast('尚未設定 LINE LIFF ID！請先進入「操作人員管理後台」綁定您的 LINE LIFF ID', 'error');
+        return;
+      }
+
+      if (typeof liff === 'undefined') {
+        showToast('LINE SDK 尚未載入完成，請重新整理頁面再試', 'error');
+        return;
+      }
+
+      try {
+        if (!isLiffReady) {
+          await liff.init({ liffId: activeLiffId });
+          isLiffReady = true;
+        }
+
+        if (!liff.isLoggedIn()) {
+          // 真正跳轉至 LINE 官方登入授權頁面 (https://access.line.me/oauth2/v2.1/authorize...)
+          showToast('正在跳轉至 LINE 官方登入頁面...', 'info');
+          liff.login({ redirectUri: window.location.href });
+        } else {
+          const profile = await liff.getProfile();
+          currentUser = {
+            userId: profile.userId,
+            displayName: profile.displayName,
+            pictureUrl: profile.pictureUrl || `https://placehold.co/80x80/06C755/FFFFFF?text=${encodeURIComponent(profile.displayName[0] || 'L')}`
+          };
+          updateLoginGateUI();
+          renderAll();
+        }
+      } catch (err) {
+        console.error('跳轉 LINE 登入失敗:', err);
+        showToast('無法跳轉至 LINE 登入：請確認目前網頁已部署在 HTTPS 網域且與 LINE Developers 設定的 Endpoint URL 一致', 'error');
+      }
+    }
+
+    function logoutLineUser() {
+      if (typeof liff !== 'undefined' && isLiffReady && liff.isLoggedIn()) {
+        liff.logout();
+      }
+      currentUser = null;
+      updateLoginGateUI();
+      showToast('已登出 LINE 帳號', 'info');
+    }
+
+    function renderMockUserDropdown() {
+      const optionsHtml = appState.mockUsers.map(u => {
+        const hasVoted = !!appState.votes[u.userId];
+        return `<option value="${u.userId}" ${currentUser && currentUser.userId === u.userId ? 'selected' : ''}>
+          ${u.displayName} (${hasVoted ? '已投票' : '未投票'})
+        </option>`;
+      }).join('');
+
+      const select = document.getElementById('mock-user-select');
+      if (select) select.innerHTML = optionsHtml;
+    }
+
+    function handleSwitchMockUser(userId) {
+      const found = appState.mockUsers.find(u => u.userId === userId);
+      if (found) {
+        currentUser = found;
+        renderVoteHeaderUser();
+        renderVoteOptions();
+        showToast(`已切換模擬 LINE 帳號為：${found.displayName}`, 'info');
+      }
+    }
+
+    function openCustomUserModal() {
+      document.getElementById('custom-user-name-input').value = '';
+      document.getElementById('custom-user-uid-input').value = '';
+      document.getElementById('custom-user-modal').classList.remove('hidden');
+      document.getElementById('custom-user-modal').classList.add('flex');
+    }
+
+    function closeCustomUserModal() {
+      document.getElementById('custom-user-modal').classList.add('hidden');
+      document.getElementById('custom-user-modal').classList.remove('flex');
+    }
+
+    function createCustomMockUser() {
+      const name = document.getElementById('custom-user-name-input').value.trim();
+      let uid = document.getElementById('custom-user-uid-input').value.trim();
+      if (!name) {
+        showToast('請輸入 LINE 顯示名稱', 'error');
+        return;
+      }
+      if (!uid) {
+        uid = 'U' + Math.floor(1000 + Math.random() * 9000) + '_' + Date.now().toString().slice(-4);
+      }
+      let existing = appState.mockUsers.find(u => u.userId === uid);
+      if (!existing) {
+        const colors = ['06C755', '0EA5E9', '8B5CF6', 'F97316', '14B8A6'];
+        const color = colors[appState.mockUsers.length % colors.length];
+        existing = {
+          userId: uid,
+          displayName: name,
+          pictureUrl: `https://placehold.co/80x80/${color}/FFFFFF?text=${encodeURIComponent(name.charAt(0))}`
+        };
+        appState.mockUsers.push(existing);
+        saveStateToStorage();
+      }
+      currentUser = existing;
+      updateLoginGateUI();
+      renderMockUserDropdown();
+      renderVoteHeaderUser();
+      renderVoteOptions();
+      closeCustomUserModal();
+      showToast(`已建立並登入測試帳號：${name}`, 'success');
+    }
+
+    /**
+     * ============================================================================
+     * 2. 核心投票與截止狀態判斷邏輯
+     * ============================================================================
+     */
+    function isPollClosed() {
+      if (appState.manualClosed) return true;
+      if (!appState.deadline) return false;
+      const deadlineTime = new Date(appState.deadline).getTime();
+      return !isNaN(deadlineTime) && Date.now() >= deadlineTime;
+    }
+
+    function castVote(optionId) {
+      if (isPollClosed()) {
+        showToast('投票已截止，無法再進行投票或更改選項！', 'error');
+        return;
+      }
+      if (!currentUser) {
+        showToast('請先完成 LINE 帳號驗證登入', 'error');
+        return;
+      }
+
+      const targetOption = appState.options.find(o => o.id === optionId);
+      if (!targetOption) return;
+
+      const previousVote = appState.votes[currentUser.userId];
+
+      // 若點擊的是已經投過的同一個選項，提示使用者
+      if (previousVote && previousVote.optionId === optionId) {
+        showToast(`您目前已經投給「${targetOption.text}」囉！`, 'info');
+        return;
+      }
+
+      // 寫入或覆寫該 LINE userId 的唯一匿名投票紀錄（杜絕灌票，自動轉移票數）
+      appState.votes[currentUser.userId] = {
+        optionId: optionId
+      };
+
+      saveStateToStorage();
+      if (!isRealLiffMode) renderMockUserDropdown();
+      renderAll();
+
+      if (previousVote) {
+        const oldOpt = appState.options.find(o => o.id === previousVote.optionId);
+        const oldName = oldOpt ? oldOpt.text : '原選項';
+        showToast(`已匿名改投為：「${targetOption.text}」（原「${oldName}」票數已自動收回）`, 'success');
+      } else {
+        showToast(`匿名投票成功！您已投給：「${targetOption.text}」`, 'success');
+      }
+    }
+
+    // 計算各選項得票數
+    function getVoteCounts() {
+      const counts = {};
+      appState.options.forEach(opt => counts[opt.id] = 0);
+
+      let validTotal = 0;
+      Object.values(appState.votes).forEach(v => {
+        if (counts.hasOwnProperty(v.optionId)) {
+          counts[v.optionId]++;
+          validTotal++;
+        }
+      });
+      return { counts, validTotal };
+    }
+
+    /**
+     * ============================================================================
+     * 3. 倒數計時器與狀態更新
+     * ============================================================================
+     */
+    function startCountdownLoop() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      updateCountdownUI();
+      countdownTimer = setInterval(updateCountdownUI, 1000);
+    }
+
+    function updateCountdownUI() {
+      const closed = isPollClosed();
+      const banner = document.getElementById('poll-status-banner');
+      const statusText = document.getElementById('poll-status-text');
+      const countdownEl = document.getElementById('countdown-display');
+      const closedCta = document.getElementById('closed-export-cta');
+
+      // 後台狀態指示器同步
+      const adminIndicator = document.getElementById('admin-status-indicator');
+      const btnForceClose = document.getElementById('btn-force-close');
+      const btnReopen = document.getElementById('btn-reopen');
+
+      if (closed) {
+        banner.className = 'px-5 py-3 bg-gray-800 text-white flex flex-wrap items-center justify-between gap-2';
+        statusText.textContent = appState.manualClosed ? '投票已由管理員手動提前截止（唯讀模式）' : '投票時間已到，正式截止（唯讀模式）';
+        countdownEl.textContent = '已截止鎖定';
+        closedCta.classList.remove('hidden');
+
+        if (adminIndicator) {
+          adminIndicator.className = 'font-bold text-base text-red-600 mt-0.5 flex items-center gap-1.5';
+          adminIndicator.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-red-600"></span> 已截止（鎖定中）';
+          btnForceClose.classList.add('hidden');
+          btnReopen.classList.remove('hidden');
+        }
+      } else {
+        banner.className = 'px-5 py-3 bg-emerald-600 text-white flex flex-wrap items-center justify-between gap-2';
+        statusText.textContent = '投票進行中（一人一票，截止前可隨時改投）';
+        closedCta.classList.add('hidden');
+
+        if (adminIndicator) {
+          adminIndicator.className = 'font-bold text-base text-emerald-600 mt-0.5 flex items-center gap-1.5';
+          adminIndicator.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span> 開放投票中';
+          btnForceClose.classList.remove('hidden');
+          btnReopen.classList.add('hidden');
+        }
+
+        if (appState.deadline) {
+          const deadlineDate = new Date(appState.deadline);
+          const diff = deadlineDate.getTime() - Date.now();
+          if (diff <= 0) {
+            renderAll();
+            return;
+          }
+          const month = deadlineDate.getMonth() + 1;
+          const day = deadlineDate.getDate();
+          const hours = String(deadlineDate.getHours()).padStart(2, '0');
+          const mins = String(deadlineDate.getMinutes()).padStart(2, '0');
+          countdownEl.textContent = `開放至${month}月${day}日 ${hours}:${mins}`;
+        } else {
+          countdownEl.textContent = '無自動期限（手動控制截止）';
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. UI 渲染函式（前台 + 後台）
+     * ============================================================================
+     */
+    function renderAll() {
+      renderVoteHeaderUser();
+      renderVoteMeta();
+      renderVoteOptions();
+      renderAdminOptionsList();
+      updateCountdownUI();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function renderVoteHeaderUser() {
+      if (!currentUser) return;
+      document.getElementById('current-user-name').textContent = currentUser.displayName;
+      document.getElementById('current-user-avatar').src = currentUser.pictureUrl;
+
+      const userVote = appState.votes[currentUser.userId];
+      const statusEl = document.getElementById('current-user-vote-status');
+      if (userVote) {
+        const opt = appState.options.find(o => o.id === userVote.optionId);
+        if (opt) {
+          statusEl.innerHTML = `✅ 您目前已匿名投給：<strong class="underline">${escapeHtml(opt.text)}</strong> <span class="text-gray-400 font-normal">（僅您本人可見）</span>`;
+          statusEl.className = 'text-xs font-semibold text-line-dark mt-1';
+        } else {
+          statusEl.textContent = '您先前選擇的選項已被移除，請重新投票';
+          statusEl.className = 'text-xs font-medium text-amber-600 mt-1';
+        }
+      } else {
+        statusEl.textContent = isPollClosed() ? '投票已截止（您未參與此次投票）' : '尚未投票，請點擊下方任一選項完成匿名投票';
+        statusEl.className = 'text-xs font-medium text-gray-500 mt-1';
+      }
+    }
+
+    function renderVoteMeta() {
+      document.getElementById('poll-title-display').textContent = appState.title || '未命名投票活動';
+      document.getElementById('poll-desc-display').textContent = appState.description || '';
+      const gateTitleEl = document.getElementById('gate-poll-title');
+      if (gateTitleEl) gateTitleEl.textContent = appState.title || 'LINE 帳號驗證匿名投票';
+    }
+
+    function renderVoteOptions() {
+      const container = document.getElementById('vote-options-list');
+      const searchTerm = (document.getElementById('option-search-input')?.value || '').trim().toLowerCase();
+      const { counts, validTotal } = getVoteCounts();
+      const closed = isPollClosed();
+      const userVote = currentUser ? appState.votes[currentUser.userId] : null;
+
+      document.getElementById('total-voters-count').textContent = validTotal;
+      document.getElementById('total-options-count').textContent = appState.options.length;
+
+      if (appState.options.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-gray-400">目前尚未設定任何投票選項，請前往「管理員後台」新增選項。</div>`;
+        return;
+      }
+
+      const maxVotes = Math.max(...Object.values(counts), 0);
+
+      const filteredOptions = appState.options
+        .map((opt, idx) => ({ ...opt, originalIndex: idx + 1 }))
+        .filter(opt => opt.text.toLowerCase().includes(searchTerm));
+
+      if (filteredOptions.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-gray-400 text-sm">找不到符合「${escapeHtml(searchTerm)}」的選項</div>`;
+        return;
+      }
+
+      container.innerHTML = filteredOptions.map(opt => {
+        const voteCount = counts[opt.id] || 0;
+        const pct = validTotal > 0 ? Math.round((voteCount / validTotal) * 1000) / 10 : 0;
+        const isMyChoice = userVote && userVote.optionId === opt.id;
+        const isWinner = closed && maxVotes > 0 && voteCount === maxVotes;
+
+        return `
+          <div onclick="${closed ? '' : `castVote('${opt.id}')`}"
+               class="group relative rounded-xl border-2 transition-all overflow-hidden select-none
+               ${isMyChoice ? 'border-line bg-line-light/40 shadow-sm' : 'border-gray-200 bg-white'}
+               ${closed ? 'cursor-default opacity-95' : 'cursor-pointer hover:border-line hover:shadow-md active:scale-[0.995]'}">
+            
+            <!-- 背景得票率進度條 -->
+            <div class="progress-bar-fill absolute inset-y-0 left-0 ${isMyChoice ? 'bg-line/15' : 'bg-gray-100/80'} pointer-events-none"
+                 style="width: ${pct}%"></div>
+
+            <div class="relative p-3.5 sm:p-4 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <!-- 單選圓圈指示器 -->
+                <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 transition-colors
+                  ${isMyChoice ? 'border-line bg-line text-white' : 'border-gray-300 bg-white group-hover:border-line'}">
+                  ${isMyChoice ? '<svg class="w-3.5 h-3.5 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>' : ''}
+                </div>
+
+                <!-- 選項編號與文字 -->
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-gray-200/80 text-gray-600">#${opt.originalIndex}</span>
+                    <span class="font-bold text-gray-900 text-sm sm:text-base break-words">${escapeHtml(opt.text)}</span>
+                    ${isMyChoice ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-line text-white">您目前的選擇</span>' : ''}
+                    ${isWinner ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">👑 最高票</span>' : ''}
+                  </div>
+                </div>
+              </div>
+
+              <!-- 右側票數與百分比 -->
+              <div class="text-right shrink-0 pl-2">
+                <div class="font-bold text-base sm:text-lg ${isMyChoice ? 'text-line-dark' : 'text-gray-800'}">
+                  ${voteCount} <span class="text-xs font-normal text-gray-500">票</span>
+                </div>
+                <div class="text-xs font-mono font-semibold text-gray-500">${pct.toFixed(1)}%</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * ============================================================================
+     * 5. 管理員後台操作（最高 100 選項、批次貼上、截止控制）
+     * ============================================================================
+     */
+    function syncAdminInputs() {
+      document.getElementById('admin-title-input').value = appState.title;
+      document.getElementById('admin-desc-input').value = appState.description;
+      document.getElementById('admin-deadline-input').value = appState.deadline || '';
+      const pwdInput = document.getElementById('admin-password-input');
+      if (pwdInput) pwdInput.value = appState.adminPassword || 'leo1007';
+      const liffInput = document.getElementById('admin-liff-id-input');
+      if (liffInput) liffInput.value = getActiveLiffId();
+      updateAdminLiffBadge();
+      updateShareUrls();
+    }
+
+    function updatePollMeta() {
+      appState.title = document.getElementById('admin-title-input').value;
+      appState.description = document.getElementById('admin-desc-input').value;
+      saveStateToStorage();
+      renderVoteMeta();
+    }
+
+    function saveDeadline() {
+      const val = document.getElementById('admin-deadline-input').value;
+      appState.deadline = val;
+      if (val && new Date(val).getTime() > Date.now()) {
+        appState.manualClosed = false;
+      }
+      saveStateToStorage();
+      renderAll();
+      showToast(val ? `已設定自動截止時間：${val.replace('T', ' ')}` : '已清除自動截止時間', 'success');
+    }
+
+    function toggleManualClose(shouldClose) {
+      appState.manualClosed = shouldClose;
+      if (!shouldClose && appState.deadline && new Date(appState.deadline).getTime() <= Date.now()) {
+        appState.deadline = '';
+        document.getElementById('admin-deadline-input').value = '';
+        showToast('已重新開放投票（原過期截止時間已自動清除）', 'success');
+      } else {
+        showToast(shouldClose ? '已手動提前截止投票！前台已鎖定。' : '已重新開放投票！', shouldClose ? 'warning' : 'success');
+      }
+      saveStateToStorage();
+      renderAll();
+    }
+
+    function renderAdminOptionsList() {
+      const listEl = document.getElementById('admin-options-list');
+      const counterEl = document.getElementById('admin-option-counter');
+      const { counts } = getVoteCounts();
+
+      counterEl.textContent = `目前已設定 ${appState.options.length} / ${CONFIG.MAX_OPTIONS} 個選項`;
+      if (appState.options.length >= CONFIG.MAX_OPTIONS) {
+        counterEl.className = 'px-3 py-1.5 rounded-xl text-sm font-bold bg-amber-100 text-amber-800 border border-amber-300';
+      } else {
+        counterEl.className = 'px-3 py-1.5 rounded-xl text-sm font-bold bg-line-light text-line-dark border border-line-border';
+      }
+
+      if (appState.options.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-8 bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-400 text-sm">尚無任何選項，請由上方新增或批次匯入</div>`;
+        return;
+      }
+
+      listEl.innerHTML = appState.options.map((opt, idx) => {
+        const voteCount = counts[opt.id] || 0;
+        return `
+          <div class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl p-2 hover:border-gray-300 transition">
+            <span class="w-8 text-center text-xs font-mono font-bold text-gray-500">#${idx + 1}</span>
+            <input type="text" value="${escapeHtml(opt.text)}"
+                   onchange="editOptionText('${opt.id}', this.value)"
+                   class="flex-1 text-sm text-gray-900 bg-transparent border-b border-transparent focus:border-line focus:outline-none px-1 py-1" />
+            <span class="text-xs font-semibold px-2 py-1 rounded-lg bg-gray-100 text-gray-600 whitespace-nowrap">
+              ${voteCount} 票
+            </span>
+            <div class="flex items-center gap-1">
+              <button onclick="moveOption(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移" class="p-1.5 text-gray-500 hover:text-gray-900 disabled:opacity-30">
+                <i data-lucide="chevron-up" class="w-4 h-4"></i>
+              </button>
+              <button onclick="moveOption(${idx}, 1)" ${idx === appState.options.length - 1 ? 'disabled' : ''} title="下移" class="p-1.5 text-gray-500 hover:text-gray-900 disabled:opacity-30">
+                <i data-lucide="chevron-down" class="w-4 h-4"></i>
+              </button>
+              <button onclick="deleteOption('${opt.id}')" title="刪除選項" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function addSingleOption() {
+      const input = document.getElementById('new-option-input');
+      const text = input.value.trim();
+      if (!text) {
+        showToast('請輸入選項內容', 'error');
+        return;
+      }
+      if (appState.options.length >= CONFIG.MAX_OPTIONS) {
+        showToast(`已達上限！最多只能設定 ${CONFIG.MAX_OPTIONS} 個選項`, 'error');
+        return;
+      }
+      appState.options.push({
+        id: 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        text
+      });
+      input.value = '';
+      saveStateToStorage();
+      renderAll();
+      showToast('已新增選項', 'success');
+    }
+
+    function editOptionText(id, newText) {
+      const trimmed = newText.trim();
+      if (!trimmed) {
+        renderAdminOptionsList();
+        return;
+      }
+      const opt = appState.options.find(o => o.id === id);
+      if (opt) {
+        opt.text = trimmed;
+        saveStateToStorage();
+        renderVoteOptions();
+      }
+    }
+
+    function moveOption(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= appState.options.length) return;
+      const temp = appState.options[index];
+      appState.options[index] = appState.options[targetIndex];
+      appState.options[targetIndex] = temp;
+      saveStateToStorage();
+      renderAll();
+    }
+
+    function deleteOption(id) {
+      appState.options = appState.options.filter(o => o.id !== id);
+      saveStateToStorage();
+      renderAll();
+      showToast('已刪除該選項', 'info');
+    }
+
+    function clearAllOptions() {
+      openConfirmModal('清空全部選項', '確定要清空所有投票選項嗎？此動作無法復原。', () => {
+        appState.options = [];
+        saveStateToStorage();
+        renderAll();
+        showToast('已清空所有選項', 'info');
+      });
+    }
+
+    // 批次貼上 Modal 控制
+    function toggleBatchModal() {
+      const modal = document.getElementById('batch-modal');
+      if (modal.classList.contains('hidden')) {
+        document.getElementById('batch-textarea').value = '';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function processBatchImport() {
+      const raw = document.getElementById('batch-textarea').value;
+      const replaceMode = document.getElementById('batch-replace-checkbox').checked;
+      const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+
+      if (lines.length === 0) {
+        showToast('請至少輸入一行有效選項', 'error');
+        return;
+      }
+
+      let baseOptions = replaceMode ? [] : [...appState.options];
+      const remainingSlots = CONFIG.MAX_OPTIONS - baseOptions.length;
+
+      if (remainingSlots <= 0) {
+        showToast(`選項數量已達上限 (${CONFIG.MAX_OPTIONS} 個)，無法再新增`, 'error');
+        return;
+      }
+
+      const linesToAdd = lines.slice(0, remainingSlots);
+      linesToAdd.forEach((text, i) => {
+        baseOptions.push({
+          id: `opt_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+          text
+        });
+      });
+
+      appState.options = baseOptions;
+      saveStateToStorage();
+      renderAll();
+      toggleBatchModal();
+
+      if (lines.length > remainingSlots) {
+        showToast(`已成功匯入 ${linesToAdd.length} 個選項（超出 100 個上限的部分已自動略過）`, 'warning');
+      } else {
+        showToast(`成功批次匯入 ${linesToAdd.length} 個選項！`, 'success');
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5.5 Excel / CSV 檔案匯入選項功能 (使用 SheetJS)
+     * ============================================================================
+     */
+    let parsedWorkbook = null;
+    let currentParsedOptions = [];
+
+    function openExcelImportModal() {
+      parsedWorkbook = null;
+      currentParsedOptions = [];
+      document.getElementById('excel-file-input').value = '';
+      document.getElementById('excel-file-label').textContent = '點擊選擇檔案，或將 Excel / CSV 檔案拖曳至此處';
+      document.getElementById('excel-parse-config').classList.add('hidden');
+      document.getElementById('btn-confirm-excel-import').disabled = true;
+
+      const modal = document.getElementById('excel-import-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function closeExcelImportModal() {
+      const modal = document.getElementById('excel-import-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleExcelDragOver(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('excel-dropzone').classList.add('border-line', 'bg-line-light/40');
+    }
+
+    function handleExcelDragLeave(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('excel-dropzone').classList.remove('border-line', 'bg-line-light/40');
+    }
+
+    function handleExcelDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('excel-dropzone').classList.remove('border-line', 'bg-line-light/40');
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) {
+        readExcelFile(files[0]);
+      }
+    }
+
+    function handleExcelFileSelect(e) {
+      const files = e.target.files;
+      if (files && files.length > 0) {
+        readExcelFile(files[0]);
+      }
+    }
+
+    function readExcelFile(file) {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel 解析元件尚未載入完成，請稍後再試', 'error');
+        return;
+      }
+
+      const validExts = ['.xlsx', '.xls', '.csv'];
+      const fileNameLower = file.name.toLowerCase();
+      if (!validExts.some(ext => fileNameLower.endsWith(ext))) {
+        showToast('檔案格式不支援！請上傳 .xlsx、.xls 或 .csv 檔案', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          parsedWorkbook = XLSX.read(data, { type: 'array' });
+
+          if (!parsedWorkbook.SheetNames || parsedWorkbook.SheetNames.length === 0) {
+            showToast('此檔案中找不到任何工作表', 'error');
+            return;
+          }
+
+          document.getElementById('excel-file-label').innerHTML = `已載入檔案：<span class="text-line-dark underline">${escapeHtml(file.name)}</span>（點擊可重新選擇）`;
+
+          const sheetSelect = document.getElementById('excel-sheet-select');
+          sheetSelect.innerHTML = parsedWorkbook.SheetNames.map(name =>
+            `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
+          ).join('');
+
+          document.getElementById('excel-parse-config').classList.remove('hidden');
+          populateExcelColumns();
+          updateExcelPreview();
+        } catch (err) {
+          console.error('解析 Excel 失敗:', err);
+          showToast('檔案解析失敗，請確認檔案未受密碼保護且格式正確', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function onExcelSheetChange() {
+      populateExcelColumns();
+      updateExcelPreview();
+    }
+
+    function populateExcelColumns() {
+      if (!parsedWorkbook) return;
+      const sheetName = document.getElementById('excel-sheet-select').value;
+      const sheet = parsedWorkbook.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      let maxCols = 1;
+      rows.slice(0, 10).forEach(r => {
+        if (Array.isArray(r) && r.length > maxCols) maxCols = r.length;
+      });
+
+      const firstRow = Array.isArray(rows[0]) ? rows[0] : [];
+      const colSelect = document.getElementById('excel-col-select');
+      colSelect.innerHTML = Array.from({ length: maxCols }, (_, colIdx) => {
+        const colLetter = XLSX.utils.encode_col(colIdx);
+        const headerHint = firstRow[colIdx] !== undefined && String(firstRow[colIdx]).trim() !== ''
+          ? ` (${String(firstRow[colIdx]).trim().slice(0, 15)})`
+          : '';
+        return `<option value="${colIdx}">第 ${colLetter} 欄${escapeHtml(headerHint)}</option>`;
+      }).join('');
+    }
+
+    function updateExcelPreview() {
+      if (!parsedWorkbook) return;
+      const sheetName = document.getElementById('excel-sheet-select').value;
+      const colIdx = parseInt(document.getElementById('excel-col-select').value, 10) || 0;
+      const skipHeader = document.getElementById('excel-skip-header').checked;
+
+      const sheet = parsedWorkbook.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      const startIndex = skipHeader ? 1 : 0;
+      const extracted = [];
+
+      for (let i = startIndex; i < rows.length; i++) {
+        const row = rows[i];
+        if (Array.isArray(row) && row[colIdx] !== undefined && row[colIdx] !== null) {
+          const val = String(row[colIdx]).trim();
+          if (val !== '') {
+            extracted.push(val);
+          }
+        }
+      }
+
+      currentParsedOptions = extracted;
+      const summaryEl = document.getElementById('excel-preview-summary');
+      const listEl = document.getElementById('excel-preview-list');
+      const confirmBtn = document.getElementById('btn-confirm-excel-import');
+
+      if (extracted.length === 0) {
+        summaryEl.textContent = '未偵測到有效文字選項';
+        summaryEl.className = 'text-red-600';
+        listEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">此欄位沒有資料，請嘗試切換其他工作表或取消勾選「略過第 1 列」。</div>`;
+        confirmBtn.disabled = true;
+        return;
+      }
+
+      summaryEl.textContent = `共偵測到 ${extracted.length} 筆有效選項${extracted.length > CONFIG.MAX_OPTIONS ? '（超過 100 筆將自動截斷）' : ''}`;
+      summaryEl.className = 'text-line-dark';
+      confirmBtn.disabled = false;
+
+      listEl.innerHTML = extracted.slice(0, CONFIG.MAX_OPTIONS).map((item, idx) => `
+        <div class="px-3.5 py-2 flex items-center gap-2.5">
+          <span class="text-xs font-mono text-gray-400 w-7">#${idx + 1}</span>
+          <span class="text-gray-800 truncate">${escapeHtml(item)}</span>
+        </div>
+      `).join('');
+    }
+
+    function confirmExcelImport() {
+      if (!currentParsedOptions || currentParsedOptions.length === 0) {
+        showToast('沒有可匯入的選項', 'error');
+        return;
+      }
+
+      const mode = document.querySelector('input[name="excel-import-mode"]:checked')?.value || 'append';
+      let baseOptions = mode === 'replace' ? [] : [...appState.options];
+      const remainingSlots = CONFIG.MAX_OPTIONS - baseOptions.length;
+
+      if (remainingSlots <= 0) {
+        showToast(`選項數量已達上限 (${CONFIG.MAX_OPTIONS} 個)，請先清空或選擇「覆蓋全部現有選項」`, 'error');
+        return;
+      }
+
+      const itemsToAdd = currentParsedOptions.slice(0, remainingSlots);
+      itemsToAdd.forEach((text, idx) => {
+        baseOptions.push({
+          id: `opt_xl_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+          text
+        });
+      });
+
+      appState.options = baseOptions;
+      saveStateToStorage();
+      renderAll();
+      closeExcelImportModal();
+
+      if (currentParsedOptions.length > remainingSlots) {
+        showToast(`已成功從 Excel 匯入 ${itemsToAdd.length} 個選項（超出 100 個上限的部分已自動略過）`, 'warning');
+      } else {
+        showToast(`成功從 Excel 匯入 ${itemsToAdd.length} 個選項！`, 'success');
+      }
+    }
+
+    function downloadSampleOptionTemplate() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel 元件載入中，請稍後再試', 'error');
+        return;
+      }
+      const sampleData = [
+        { "選項名稱": "選項一：台北君悅酒店 凱菲屋" },
+        { "選項名稱": "選項二：欣葉台菜 創始店" },
+        { "選項名稱": "選項三：海底撈火鍋 信義店" },
+        { "選項名稱": "選項四：金色三麥 美麗華店" },
+        { "選項名稱": "選項五：鼎泰豐 101店" }
+      ];
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(sampleData);
+      ws['!cols'] = [{ wch: 36 }];
+      XLSX.utils.book_append_sheet(wb, ws, "投票選項清單");
+      XLSX.writeFile(wb, "選項匯入範本.xlsx");
+      showToast('已下載「選項匯入範本.xlsx」！填寫後即可直接匯入。', 'success');
+    }
+
+    // 一鍵載入範例資料
+    function loadPreset(type) {
+      if (type === 'restaurant') {
+        appState.title = "2026 年度公司尾牙餐廳票選";
+        appState.description = "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！";
+        appState.options = [
+          { id: "opt_r1", text: "台北君悅酒店 - 凱菲屋自助餐" },
+          { id: "opt_r2", text: "欣葉台菜 創始店（經典桌菜）" },
+          { id: "opt_r3", text: "海底撈火鍋 信義店" },
+          { id: "opt_r4", text: "金色三麥 美麗華店" },
+          { id: "opt_r5", text: "鼎泰豐 101店" }
+        ];
+      } else if (type === 'trip') {
+        appState.title = "秋季員工旅遊地點調查";
+        appState.description = "需登入 LINE 帳號驗證一人一票（全程匿名），截止後將依最高票規劃行程！";
+        appState.options = [
+          { id: "opt_t1", text: "日本沖繩 4天3夜（自駕與海灘度假）" },
+          { id: "opt_t2", text: "韓國釜山 5天4夜（美食與海岸列車）" },
+          { id: "opt_t3", text: "澎湖花火節 3天2夜跳島之旅" },
+          { id: "opt_t4", text: "花蓮太魯閣與瑞穗溫泉 3天2夜" }
+        ];
+      } else if (type === 'many') {
+        appState.title = "年度百大金曲／攝影作品大型票選（50 選項壓力測試）";
+        appState.description = "需登入 LINE 帳號驗證一人一票（全程匿名），支援多選項搜尋篩選與百項統計匯出效能！";
+        appState.options = Array.from({ length: 50 }, (_, i) => ({
+          id: `opt_m${i + 1}`,
+          text: `參賽作品編號 #${String(i + 1).padStart(3, '0')} - 城市光影系列 (${i + 1})`
+        }));
+      }
+      saveStateToStorage();
+      syncAdminInputs();
+      renderAll();
+      showToast('已載入範例投票設定！', 'success');
+    }
+
+    /**
+     * ============================================================================
+     * 6. Excel (.xlsx) 與 CSV 匿名統計報表匯出功能 (SheetJS)
+     * ============================================================================
+     */
+    function exportToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel 元件載入中，請稍後再試或改用 CSV 匯出', 'error');
+        return;
+      }
+
+      const { counts, validTotal } = getVoteCounts();
+      const exportTimestamp = formatDateTime(new Date());
+
+      // 僅匯出單一工作表：投票結果統計（完全匿名，不含任何個人資料或 userId）
+      const sortedOptions = [...appState.options]
+        .map((opt, idx) => {
+          const count = counts[opt.id] || 0;
+          const pct = validTotal > 0 ? ((count / validTotal) * 100).toFixed(2) + '%' : '0.00%';
+          return {
+            originalOrder: idx + 1,
+            name: opt.text,
+            count,
+            pct
+          };
+        })
+        .sort((a, b) => b.count - a.count);
+
+      const summaryRows = sortedOptions.map((item, idx) => ({
+        "得票排名": idx + 1,
+        "原選項編號": `#${item.originalOrder}`,
+        "選項名稱": item.name,
+        "得票數": item.count,
+        "得票率": item.pct,
+        "匯出時間": exportTimestamp
+      }));
+
+      if (summaryRows.length === 0) {
+        summaryRows.push({
+          "得票排名": "-",
+          "原選項編號": "-",
+          "選項名稱": "尚無選項",
+          "得票數": 0,
+          "得票率": "0.00%",
+          "匯出時間": exportTimestamp
+        });
+      }
+
+      const wb = XLSX.utils.book_new();
+      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+
+      wsSummary['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 44 }, { wch: 12 }, { wch: 12 }, { wch: 22 }];
+
+      XLSX.utils.book_append_sheet(wb, wsSummary, "投票結果統計");
+
+      const safeTitle = (appState.title || 'LINE匿名投票結果').replace(/[\\/:*?"<>|]/g, '_');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `${safeTitle}_匿名統計_${dateTag}.xlsx`);
+
+      showToast('已成功下載匿名統計 Excel 報表 (.xlsx)！', 'success');
+    }
+
+    function exportToCSV() {
+      const { counts, validTotal } = getVoteCounts();
+      const exportTimestamp = formatDateTime(new Date());
+
+      let csvContent = "\uFEFF"; // UTF-8 BOM 確保 Excel 開啟中文不亂碼
+      csvContent += `活動名稱,${appState.title}\n`;
+      csvContent += `總參與票數,${validTotal}\n`;
+      csvContent += `匯出時間,${exportTimestamp}\n\n`;
+      csvContent += "得票排名,原選項編號,選項名稱,得票數,得票率\n";
+
+      const sortedOptions = [...appState.options]
+        .map((opt, idx) => ({
+          originalOrder: idx + 1,
+          text: opt.text,
+          count: counts[opt.id] || 0
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      sortedOptions.forEach((item, idx) => {
+        const pct = validTotal > 0 ? ((item.count / validTotal) * 100).toFixed(2) + '%' : '0.00%';
+        csvContent += `${idx + 1},#${item.originalOrder},"${item.text.replace(/"/g, '""')}",${item.count},${pct}\n`;
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${appState.title || 'LINE匿名投票結果'}_匿名統計.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已下載匿名統計 CSV 報表！', 'success');
+    }
+
+    /**
+     * ============================================================================
+     * 7. 資料持久化 (localStorage) 與輔助工具
+     * ============================================================================
+     */
+    function saveStateToStorage() {
+      try {
+        localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('無法寫入 localStorage:', e);
+      }
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          // 若舊資料仍為原始預設密碼 admin1234，自動升級為新的預設密碼 leo1007
+          if (parsed.adminPassword === 'admin1234') {
+            parsed.adminPassword = 'leo1007';
+          }
+          appState = { ...appState, ...parsed };
+        }
+      } catch (e) {
+        console.warn('讀取 localStorage 失敗:', e);
+      }
+    }
+
+    function confirmResetData() {
+      openConfirmModal('重置所有測試資料', '這將會清除目前的投票紀錄並恢復為系統預設範例，確定要繼續嗎？', () => {
+        localStorage.removeItem(CONFIG.STORAGE_KEY);
+        location.reload();
+      });
+    }
+
+    // 分頁切換（加入權限守衛，防止未授權切入後台）
+    function switchTab(tabName) {
+      if ((tabName === 'admin' || tabName === 'guide') && !isAdminUnlocked) {
+        openAdminLoginModal();
+        return;
+      }
+      ['vote', 'admin', 'guide'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.className = 'tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-line shadow-sm';
+        } else {
+          view.classList.add('hidden');
+          btn.className = 'tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 transition-all';
+        }
+      });
+      if (tabName === 'admin') {
+        syncAdminInputs();
+        renderAdminOptionsList();
+      }
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    // Toast 訊息提示
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-gray-900 text-white border-l-4 border-line',
+        error: 'bg-red-600 text-white',
+        warning: 'bg-amber-600 text-white',
+        info: 'bg-gray-800 text-white'
+      };
+      toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto animate-fade-in`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // 自訂 Confirm Modal
+    let confirmCallback = null;
+    function openConfirmModal(title, msg, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-msg').textContent = msg;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('confirm-modal-ok-btn').onclick = () => {
+        closeConfirmModal();
+        if (confirmCallback) confirmCallback();
+      };
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // HTML 跳脫防 XSS
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
