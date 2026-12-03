@@ -138,10 +138,9 @@
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-line-light text-line-dark text-xs font-bold border border-line-border">
             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> 一人一票防灌票身分驗證
           </span>
-          <h2 id="gate-poll-title" class="text-xl sm:text-2xl font-bold text-gray-900">2026 年度公司尾牙餐廳票選</h2>
+          <h2 id="gate-poll-title" class="text-xl sm:text-2xl font-bold text-gray-900">春酒變裝投票</h2>
           <p class="text-xs sm:text-sm text-gray-500 leading-relaxed">
-            為確保投票公平性，請先使用 <strong>LINE 帳號登入驗證</strong> 後再進入投票頁面。<br/>
-            系統僅驗證您的帳號唯一性（一人一票），投票內容全程匿名保密。
+            為確保投票公平性，請先使用 <strong>LINE 帳號登入驗證</strong> 後再進入投票頁面。
           </p>
         </div>
 
@@ -212,9 +211,9 @@
           <div class="p-5 sm:p-7">
             <!-- 標題與說明 -->
             <div class="border-b border-gray-100 pb-5">
-              <h2 id="poll-title-display" class="text-xl sm:text-2xl font-bold text-gray-900">2026 年度公司尾牙餐廳票選</h2>
+              <h2 id="poll-title-display" class="text-xl sm:text-2xl font-bold text-gray-900">春酒變裝投票</h2>
               <p id="poll-desc-display" class="text-sm text-gray-600 mt-2 leading-relaxed">
-                需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！
+                需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他選項更改選擇！
               </p>
 
               <!-- 統計摘要列 -->
@@ -415,7 +414,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs text-gray-500">一鍵載入範例：</span>
             <button onclick="loadPreset('restaurant')" class="text-xs bg-line-light hover:bg-green-100 text-line-dark font-semibold px-3 py-1.5 rounded-lg border border-line-border transition">
-              尾牙餐廳票選
+              春酒變裝投票
             </button>
             <button onclick="loadPreset('trip')" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold px-3 py-1.5 rounded-lg border border-blue-200 transition">
               員工旅遊地點
@@ -786,18 +785,18 @@
      * ============================================================================
      */
     const CONFIG = {
-      LIFF_ID: "", // <-- 也可直接寫死在程式碼，或由管理員後台介面直接貼上儲存
+      API_URL: "", // ★ 貼上 Apps Script 網頁應用程式網址（/exec 結尾）
+      LIFF_ID: "", // ★ 必須直接填在這裡，投票者的手機才讀得到
       MAX_OPTIONS: 100,
       STORAGE_KEY: "line_anonymous_poll_v1"
     };
 
     // 應用程式全域狀態
     let appState = {
-      title: "2026 年度公司尾牙餐廳票選",
-      description: "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！",
+      title: "春酒變裝投票",
+      description: "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他選項更改選擇！",
       deadline: getDefaultDeadlineISO(), // 預設為 24 小時後
       manualClosed: false,
-      adminPassword: "leo1007", // 預設管理員密碼
       liffId: "", // 儲存管理員設定的真實 LIFF ID
       options: [
         { id: "opt_1", text: "台北君悅酒店 - 凱菲屋自助餐" },
@@ -877,7 +876,7 @@
 
     function submitAdminLogin() {
       const inputPwd = document.getElementById('admin-login-pwd-input').value;
-      const validPwd = appState.adminPassword || 'leo1007';
+      const validPwd = '';
       if (inputPwd === validPwd) {
         sessionStorage.setItem('line_poll_admin_unlocked', 'true');
         closeAdminLoginModal();
@@ -1226,7 +1225,6 @@
       };
 
       saveStateToStorage();
-      if (!isRealLiffMode) renderMockUserDropdown();
       renderAll();
 
       if (previousVote) {
@@ -1380,7 +1378,8 @@
 
       const filteredOptions = appState.options
         .map((opt, idx) => ({ ...opt, originalIndex: idx + 1 }))
-        .filter(opt => opt.text.toLowerCase().includes(searchTerm));
+        .filter(opt => opt.text.toLowerCase().includes(searchTerm))
+        .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || a.originalIndex - b.originalIndex);
 
       if (filteredOptions.length === 0) {
         container.innerHTML = `<div class="text-center py-8 text-gray-400 text-sm">找不到符合「${escapeHtml(searchTerm)}」的選項</div>`;
@@ -1391,7 +1390,7 @@
         const voteCount = counts[opt.id] || 0;
         const pct = validTotal > 0 ? Math.round((voteCount / validTotal) * 1000) / 10 : 0;
         const isMyChoice = userVote && userVote.optionId === opt.id;
-        const isWinner = closed && maxVotes > 0 && voteCount === maxVotes;
+        const isWinner = maxVotes > 0 && voteCount === maxVotes;
 
         return `
           <div onclick="${closed ? '' : `castVote('${opt.id}')`}"
@@ -1417,7 +1416,7 @@
                     <span class="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-gray-200/80 text-gray-600">#${opt.originalIndex}</span>
                     <span class="font-bold text-gray-900 text-sm sm:text-base break-words">${escapeHtml(opt.text)}</span>
                     ${isMyChoice ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-line text-white">您目前的選擇</span>' : ''}
-                    ${isWinner ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">👑 最高票</span>' : ''}
+                    ${isWinner ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">👑 第一名</span>' : ''}
                   </div>
                 </div>
               </div>
@@ -1445,7 +1444,7 @@
       document.getElementById('admin-desc-input').value = appState.description;
       document.getElementById('admin-deadline-input').value = appState.deadline || '';
       const pwdInput = document.getElementById('admin-password-input');
-      if (pwdInput) pwdInput.value = appState.adminPassword || 'leo1007';
+      if (pwdInput) pwdInput.value = '';
       const liffInput = document.getElementById('admin-liff-id-input');
       if (liffInput) liffInput.value = getActiveLiffId();
       updateAdminLiffBadge();
@@ -1871,8 +1870,8 @@
     // 一鍵載入範例資料
     function loadPreset(type) {
       if (type === 'restaurant') {
-        appState.title = "2026 年度公司尾牙餐廳票選";
-        appState.description = "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他餐廳更改選擇！";
+        appState.title = "春酒變裝投票";
+        appState.description = "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他選項更改選擇！";
         appState.options = [
           { id: "opt_r1", text: "台北君悅酒店 - 凱菲屋自助餐" },
           { id: "opt_r2", text: "欣葉台菜 創始店（經典桌菜）" },
@@ -2016,10 +2015,9 @@
         const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          // 若舊資料仍為原始預設密碼 admin1234，自動升級為新的預設密碼 leo1007
-          if (parsed.adminPassword === 'admin1234') {
-            parsed.adminPassword = 'leo1007';
-          }
+          // 已儲存的舊標題與說明一併更新
+          if (parsed.title === '2026 年度公司' + '尾牙餐廳票選') parsed.title = '春酒變裝投票';
+          if (parsed.description) parsed.description = parsed.description.replace('其他餐廳', '其他選項');
           appState = { ...appState, ...parsed };
         }
       } catch (e) {
@@ -2109,6 +2107,124 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
     }
+  </script>
+  <script>
+    // ===== 雲端同步（Google 試算表）與即時排行榜 =====
+    let cloudCounts = {}, cloudTotal = 0, cloudReady = false, saveTimer = null;
+    const adminPwd = () => sessionStorage.getItem('line_poll_admin_pwd') || '';
+
+    async function api(body) {
+      if (!CONFIG.API_URL) throw new Error('尚未填入 API_URL');
+      const res = await fetch(CONFIG.API_URL, { method: 'POST', body: JSON.stringify(body) });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      return data;
+    }
+    const idToken = () => (currentUser && typeof liff !== 'undefined') ? liff.getIDToken() : null;
+
+    function cloudError(e) {
+      if (e.message === 'relogin' && typeof liff !== 'undefined') {
+        liff.logout(); liff.login({ redirectUri: window.location.href }); return;
+      }
+      const text = { closed: '投票已截止', password: '管理員密碼錯誤', option: '此選項已被移除' }[e.message];
+      showToast(text || `連線失敗：${e.message}`, 'error');
+    }
+
+    function applySnapshot(data) {
+      cloudCounts = data.counts; cloudTotal = data.total;
+      const c = data.config;
+      // 管理員有尚未送出的修改時，不覆蓋本機設定
+      if (c && !saveTimer) {
+        ['title', 'description', 'deadline', 'manualClosed', 'options'].forEach(k => appState[k] = c[k]);
+      }
+      appState.votes = (currentUser && data.myVote) ? { [currentUser.userId]: { optionId: data.myVote } } : {};
+    }
+
+    async function refreshBoard() {
+      try {
+        applySnapshot(await api({ action: 'get', idToken: idToken() }));
+        cloudReady = true;
+        updateLoginGateUI();
+        // 管理員正在後台打字時，只更新前台排行榜
+        renderVoteHeaderUser(); renderVoteMeta(); renderVoteOptions(); updateCountdownUI();
+        if (!document.activeElement || !document.activeElement.closest('#view-admin')) renderAdminOptionsList();
+      } catch (e) { cloudError(e); }
+    }
+
+    function configPayload() {
+      const { title, description, deadline, manualClosed, options } = appState;
+      return { title, description, deadline, manualClosed, options,
+        deadlineMs: deadline ? new Date(deadline).getTime() : 0 };
+    }
+
+    saveStateToStorage = function () {
+      try { localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ ...appState, votes: {} })); } catch (e) {}
+      if (!isAdminUnlocked || !cloudReady) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(pushConfig, 800);
+    };
+
+    async function pushConfig() {
+      try {
+        const data = await api({ action: 'save', password: adminPwd(), config: configPayload() });
+        saveTimer = null;
+        applySnapshot(data);
+      } catch (e) { saveTimer = null; cloudError(e); }
+    }
+
+    getVoteCounts = function () {
+      const counts = {};
+      appState.options.forEach(o => counts[o.id] = cloudCounts[o.id] || 0);
+      return { counts, validTotal: cloudTotal };
+    };
+
+    castVote = async function (optionId) {
+      if (isPollClosed()) return showToast('投票已截止', 'error');
+      if (!currentUser) return showToast('請先完成 LINE 帳號驗證登入', 'error');
+      try {
+        showToast('送出中…', 'info');
+        applySnapshot(await api({ action: 'vote', idToken: idToken(), optionId }));
+        renderAll();
+        const opt = appState.options.find(o => o.id === optionId);
+        showToast(`投票成功！您已投給：「${opt.text}」`, 'success');
+      } catch (e) { cloudError(e); }
+    };
+
+    submitAdminLogin = async function () {
+      const pwd = document.getElementById('admin-login-pwd-input').value;
+      try {
+        const data = await api({ action: 'check', password: pwd });
+        sessionStorage.setItem('line_poll_admin_pwd', pwd);
+        sessionStorage.setItem('line_poll_admin_unlocked', 'true');
+        closeAdminLoginModal();
+        cloudReady = true;
+        unlockAdminMode(false);
+        if (data.config) { applySnapshot(data); } else { await pushConfig(); } // 第一次：上傳本機名單
+        switchTab('admin');
+        renderAll();
+        showToast('已進入管理後台', 'success');
+      } catch (e) { cloudError(e); }
+    };
+
+    confirmResetData = function () {
+      openConfirmModal('清除所有票數', '確定要清除所有人的投票紀錄嗎？此動作無法復原。', async () => {
+        try { applySnapshot(await api({ action: 'reset', password: adminPwd() })); renderAll(); showToast('票數已清除', 'success'); }
+        catch (e) { cloudError(e); }
+      });
+    };
+
+    // 匯出前先抓最新票數
+    const localExcel = exportToExcel, localCSV = exportToCSV;
+    exportToExcel = async function () { await refreshBoard(); localExcel(); };
+    exportToCSV = async function () { await refreshBoard(); localCSV(); };
+
+    window.addEventListener('load', () => {
+      const pwdBox = document.getElementById('admin-password-input');
+      if (pwdBox) pwdBox.closest('.bg-gray-50').classList.add('hidden'); // 密碼改在 Apps Script 設定
+      refreshBoard();
+      setInterval(() => { if (!document.hidden) refreshBoard(); }, 10000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
+    });
   </script>
 </body>
 </html>
