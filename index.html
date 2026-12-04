@@ -779,7 +779,7 @@
     // 應用程式全域狀態
     let appState = {
       title: "春酒變裝投票",
-      description: "投票過程與結果採完全匿名制，可直接利用搜尋尋找變裝者的名稱喔。截止時間前皆可自由點擊其他選項更改選擇！",
+      description: "投票過程與結果採完全匿名制，可以使用搜尋尋找變裝者的姓名或編號，截止時間前皆可自由點擊其他選項更改選擇！",
       deadline: getDefaultDeadlineISO(), // 預設為 24 小時後
       manualClosed: false,
       liffId: "", // 儲存管理員設定的真實 LIFF ID
@@ -1904,7 +1904,7 @@
     function loadPreset(type) {
       if (type === 'restaurant') {
         appState.title = "春酒變裝投票";
-        appState.description = "投票過程與結果採完全匿名制，可直接利用搜尋尋找變裝者的名稱喔。截止時間前皆可自由點擊其他選項更改選擇！";
+        appState.description = "投票過程與結果採完全匿名制，可以使用搜尋尋找變裝者的姓名或編號，截止時間前皆可自由點擊其他選項更改選擇！";
         appState.options = [
           { id: "opt_r1", text: "台北君悅酒店 - 凱菲屋自助餐" },
           { id: "opt_r2", text: "欣葉台菜 創始店（經典桌菜）" },
@@ -2197,6 +2197,8 @@
       // 管理員有尚未送出的修改時，不覆蓋本機設定
       if (c && !saveTimer) {
         ['title', 'description', 'deadline', 'manualClosed', 'options'].forEach(k => appState[k] = c[k]);
+        // 後台已儲存的舊說明換成新版
+        if (/^(需登入 LINE 帳號驗證|投票過程與結果採完全匿名制，可直接利用)/.test(appState.description || '')) appState.description = '投票過程與結果採完全匿名制，可以使用搜尋尋找變裝者的姓名或編號，截止時間前皆可自由點擊其他選項更改選擇！';
       }
       appState.votes = (currentUser && data.myVote) ? { [currentUser.userId]: { optionId: data.myVote } } : {};
     }
