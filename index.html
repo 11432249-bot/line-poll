@@ -1399,7 +1399,7 @@
 
         return `
           <div data-option-id="${escapeHtml(opt.id)}"
-               onclick="${closed ? '' : `castVote('${opt.id}')`}"
+               onclick="castVote('${opt.id}')"
                class="group relative rounded-xl border-2 transition-all overflow-hidden select-none
                ${isMyChoice ? 'border-line bg-line-light/40 shadow-sm' : 'border-gray-200 bg-white'}
                ${closed ? 'cursor-default opacity-95' : 'cursor-pointer hover:border-line hover:shadow-md active:scale-[0.995]'}">
@@ -2158,20 +2158,56 @@
     let cloudCounts = {}, cloudTotal = 0, cloudReady = false, saveTimer = null;
     const adminPwd = () => sessionStorage.getItem('line_poll_admin_pwd') || '';
 
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // 連線失敗或後台忙線時，隨機等一下再試，最多 4 次
     async function api(body) {
       if (!CONFIG.API_URL) throw new Error('尚未填入 API_URL');
-      const res = await fetch(CONFIG.API_URL, { method: 'POST', body: JSON.stringify(body) });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      return data;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const res = await fetch(CONFIG.API_URL, { method: 'POST', body: JSON.stringify(body) });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+          return data;
+        } catch (e) {
+          if (['relogin', 'closed', 'password', 'option'].includes(e.message)) throw e;
+          if (attempt >= 4) throw new Error('目前人數較多，請稍後再試一次');
+          await sleep(attempt * 800 + Math.random() * 1500);
+        }
+      }
     }
+
+    // 左上角的截止提示
+    function showClosedNotice() {
+      if (document.getElementById('closed-notice')) return;
+      const box = document.createElement('div');
+      box.id = 'closed-notice';
+      box.textContent = '投票已經截止';
+      box.style.cssText = 'position:fixed;top:16px;left:16px;z-index:100;background:#dc2626;color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,.2)';
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 3000);
+    }
+
+    // LINE 登入處理中的提示，避免看起來像卡住
+    const originalInitLineAuth = initLineAuth;
+    initLineAuth = async function () {
+      const btn = document.querySelector('#line-login-gate button');
+      const label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'LINE 登入確認中，請稍候…';
+      try { await originalInitLineAuth(); }
+      finally { btn.disabled = false; btn.innerHTML = label; }
+      if (currentUser) refreshBoard();
+    };
+
     const idToken = () => (currentUser && typeof liff !== 'undefined') ? liff.getIDToken() : null;
 
     function cloudError(e) {
+      if (e.message === 'closed') return showClosedNotice();
       if (e.message === 'relogin' && typeof liff !== 'undefined') {
         liff.logout(); liff.login({ redirectUri: window.location.href }); return;
       }
-      const text = { closed: '投票已截止', password: '管理員密碼錯誤', option: '此選項已被移除' }[e.message];
+      const text = { password: '管理員密碼錯誤', option: '此選項已被移除' }[e.message];
       showToast(text || `連線失敗：${e.message}`, 'error');
     }
 
@@ -2185,15 +2221,17 @@
       appState.votes = (currentUser && data.myVote) ? { [currentUser.userId]: { optionId: data.myVote } } : {};
     }
 
+    let refreshFails = 0;
     async function refreshBoard() {
       try {
         applySnapshot(await api({ action: 'get', idToken: idToken() }));
         cloudReady = true;
+        refreshFails = 0;
         updateLoginGateUI();
         // 管理員正在後台打字時，只更新前台排行榜
         renderVoteHeaderUser(); renderVoteMeta(); renderVoteOptions(); updateCountdownUI();
         if (!document.activeElement || !document.activeElement.closest('#view-admin')) renderAdminOptionsList();
-      } catch (e) { cloudError(e); }
+      } catch (e) { if (e.message === 'relogin' || ++refreshFails >= 3) cloudError(e); }
     }
 
     function configPayload() {
@@ -2224,7 +2262,7 @@
     };
 
     castVote = async function (optionId) {
-      if (isPollClosed()) return showToast('投票已截止', 'error');
+      if (isPollClosed()) return showClosedNotice();
       if (!currentUser) return showToast('請先完成 LINE 帳號驗證登入', 'error');
       try {
         showToast('送出中…', 'info');
@@ -2267,7 +2305,7 @@
       const pwdBox = document.getElementById('admin-password-input');
       if (pwdBox) pwdBox.closest('.bg-gray-50').classList.add('hidden'); // 密碼改在 Apps Script 設定
       refreshBoard();
-      setInterval(() => { if (!document.hidden) refreshBoard(); }, 10000);
+      setInterval(() => { if (!document.hidden) refreshBoard(); }, 20000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
     });
   </script>
