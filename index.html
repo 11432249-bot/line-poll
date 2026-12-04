@@ -240,19 +240,7 @@
             </div>
 
             <!-- 截止後專屬匯出橫幅 -->
-            <div id="closed-export-cta" class="hidden mt-6 p-5 rounded-2xl bg-gradient-to-r from-gray-800 to-gray-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <h3 class="font-bold text-lg flex items-center gap-2">
-                  <i data-lucide="file-spreadsheet" class="w-5 h-5 text-line"></i>
-                  投票已正式截止！統計結果已鎖定
-                </h3>
-                <p class="text-xs sm:text-sm text-gray-300 mt-1">您可以立即下載包含各選項排名、得票數與得票率的匿名統計 Excel 報表。</p>
-              </div>
-              <button onclick="exportToExcel()" class="w-full sm:w-auto px-5 py-2.5 bg-line hover:bg-line-dark text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 whitespace-nowrap">
-                <i data-lucide="download" class="w-4 h-4"></i>
-                下載 Excel 投票結果 (.xlsx)
-              </button>
-            </div>
+            
           </div>
         </div>
 
@@ -577,7 +565,7 @@
 
   <!-- 頁尾與低調的管理員入口 -->
   <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 mt-4 border-t border-gray-200/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
-    <span>LINE 帳號驗證匿名投票系統</span>
+    <span>LINE 帳號驗證匿名投票系統・一人一票防灌票保護</span>
     <button id="footer-admin-login-btn" onclick="openAdminLoginModal()" class="inline-flex items-center gap-1 text-gray-400 hover:text-gray-600 transition py-1 px-2 rounded-lg">
       <i data-lucide="lock" class="w-3 h-3"></i>
       <span>操作人員管理後台</span>
@@ -1275,7 +1263,7 @@
         banner.className = 'px-5 py-3 bg-gray-800 text-white flex flex-wrap items-center justify-between gap-2';
         statusText.textContent = appState.manualClosed ? '投票已由管理員手動提前截止（唯讀模式）' : '投票時間已到，正式截止（唯讀模式）';
         countdownEl.textContent = '已截止鎖定';
-        closedCta.classList.remove('hidden');
+        closedCta?.classList.remove('hidden');
 
         if (adminIndicator) {
           adminIndicator.className = 'font-bold text-base text-red-600 mt-0.5 flex items-center gap-1.5';
@@ -1286,7 +1274,7 @@
       } else {
         banner.className = 'px-5 py-3 bg-emerald-600 text-white flex flex-wrap items-center justify-between gap-2';
         statusText.textContent = '投票進行中（一人一票，截止前可隨時改投）';
-        closedCta.classList.add('hidden');
+        closedCta?.classList.add('hidden');
 
         if (adminIndicator) {
           adminIndicator.className = 'font-bold text-base text-emerald-600 mt-0.5 flex items-center gap-1.5';
@@ -2188,24 +2176,16 @@
       setTimeout(() => box.remove(), 3000);
     }
 
-    // LINE 登入處理中的提示，避免看起來像卡住
-    const originalInitLineAuth = initLineAuth;
-    initLineAuth = async function () {
-      const btn = document.querySelector('#line-login-gate button');
-      const label = btn.innerHTML;
-      btn.disabled = true;
-      btn.textContent = 'LINE 登入確認中，請稍候…';
-      try { await originalInitLineAuth(); }
-      finally { btn.disabled = false; btn.innerHTML = label; }
-      if (currentUser) refreshBoard();
-    };
-
     const idToken = () => (currentUser && typeof liff !== 'undefined') ? liff.getIDToken() : null;
 
     function cloudError(e) {
       if (e.message === 'closed') return showClosedNotice();
       if (e.message === 'relogin' && typeof liff !== 'undefined') {
-        liff.logout(); liff.login({ redirectUri: window.location.href }); return;
+        const inLine = liff.isInClient();
+        liff.logout();
+        if (!inLine) liff.login({ redirectUri: cleanUrl() });
+        else if (!autoReenter()) showToast('登入已過期，請關閉後重新點連結', 'error');
+        return;
       }
       const text = { password: '管理員密碼錯誤', option: '此選項已被移除' }[e.message];
       showToast(text || `連線失敗：${e.message}`, 'error');
@@ -2300,6 +2280,105 @@
     const localExcel = exportToExcel, localCSV = exportToCSV;
     exportToExcel = async function () { await refreshBoard(); localExcel(); };
     exportToCSV = async function () { await refreshBoard(); localCSV(); };
+
+    // ===== LINE 登入：逾時保護、自動重新進入 =====
+    const RETRY_KEY = 'line_login_retry';
+    const withTimeout = (promise, ms, name) => Promise.race([promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(name + ' 逾時')), ms))]);
+
+    function cleanUrl() {
+      const q = new URLSearchParams(location.search);
+      ['code', 'state', 'liffClientId', 'liffRedirectUri', 'liff.state', 'friendship_status_changed'].forEach(k => q.delete(k));
+      const query = q.toString();
+      return location.origin + location.pathname + (query ? '?' + query : '');
+    }
+
+    // 自動做一次「跳出去再進來」，最多 2 次，避免無限重整
+    function autoReenter() {
+      try {
+        const n = Number(sessionStorage.getItem(RETRY_KEY) || 0);
+        if (n >= 2) return false;
+        sessionStorage.setItem(RETRY_KEY, n + 1);
+      } catch (e) { return false; }
+      setTimeout(() => location.replace(cleanUrl()), 600);
+      return true;
+    }
+
+    async function readLineUser() {
+      let id = null;
+      try { id = liff.getDecodedIDToken(); } catch (e) {}
+      if (id && id.exp && id.exp * 1000 < Date.now()) { liff.logout(); return null; }
+      const p = (id && id.sub) ? { userId: id.sub, displayName: id.name, pictureUrl: id.picture }
+        : await withTimeout(liff.getProfile(), 8000, '讀取 LINE 資料');
+      const name = p.displayName || 'LINE 使用者';
+      return { userId: p.userId, displayName: name,
+        pictureUrl: p.pictureUrl || `https://placehold.co/80x80/06C755/FFFFFF?text=${encodeURIComponent(name[0])}` };
+    }
+
+    function showLoginStatus(text) {
+      let el = document.getElementById('login-status');
+      if (!el) {
+        el = document.createElement('p');
+        el.id = 'login-status';
+        el.className = 'text-xs text-gray-500';
+        document.getElementById('line-login-gate').appendChild(el);
+      }
+      el.textContent = text;
+    }
+
+    let loginRunning = false;
+    initLineAuth = async function () {
+      if (loginRunning || currentUser) return;
+      loginRunning = true;
+      const btn = document.querySelector('#line-login-gate button');
+      const label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'LINE 登入確認中，請稍候…';
+      const returned = /[?&](code|liff\.state|liffClientId)=/.test(location.search);
+      let inClient = false, problem = '';
+      updateAdminLiffBadge();
+      try {
+        if (typeof liff === 'undefined') throw new Error('LINE SDK 沒有載入');
+        if (!isLiffReady) {
+          await withTimeout(liff.init({ liffId: getActiveLiffId() }), 10000, 'LINE 初始化');
+          isLiffReady = true;
+        }
+        inClient = liff.isInClient();
+        if (liff.isLoggedIn()) currentUser = await readLineUser();
+        if (!currentUser) problem = '尚未取得登入狀態';
+      } catch (e) {
+        problem = e.message || String(e);
+      }
+      loginRunning = false;
+      btn.disabled = false;
+      btn.innerHTML = label;
+      updateLoginGateUI();
+
+      if (currentUser) {
+        try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {}
+        document.getElementById('login-status')?.remove();
+        document.getElementById('liff-mode-label').textContent = 'LINE LIFF 官方認證已登入';
+        renderAll();
+        refreshBoard();
+      } else if ((inClient || returned || problem.includes('逾時')) && autoReenter()) {
+        btn.disabled = true;
+        btn.textContent = '正在重新進入，請稍候…';
+      } else if (inClient || returned) {
+        showLoginStatus(`登入未完成（${problem}｜${inClient ? 'LINE 內' : '瀏覽器'}）。請截圖給主辦人。`);
+      }
+    };
+
+    handleLineLoginClick = async function () {
+      try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {}
+      await initLineAuth();
+      if (currentUser || !isLiffReady) { if (!currentUser) autoReenter(); return; }
+      if (liff.isInClient()) { autoReenter(); return; }
+      liff.login({ redirectUri: cleanUrl() });
+    };
+
+    // 從授權頁返回或切回畫面時，自動接續登入
+    window.addEventListener('pageshow', e => { if (e.persisted && !currentUser) location.replace(cleanUrl()); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !currentUser && isLiffReady) initLineAuth(); });
 
     window.addEventListener('load', () => {
       const pwdBox = document.getElementById('admin-password-input');
