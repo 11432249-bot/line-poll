@@ -565,7 +565,7 @@
 
   <!-- 頁尾與低調的管理員入口 -->
   <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 mt-4 border-t border-gray-200/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
-    <span>LINE 帳號驗證匿名投票系統・一人一票防灌票保護</span>
+    <span>LINE 帳號驗證匿名投票系統</span>
     <button id="footer-admin-login-btn" onclick="openAdminLoginModal()" class="inline-flex items-center gap-1 text-gray-400 hover:text-gray-600 transition py-1 px-2 rounded-lg">
       <i data-lucide="lock" class="w-3 h-3"></i>
       <span>操作人員管理後台</span>
@@ -779,7 +779,7 @@
     // 應用程式全域狀態
     let appState = {
       title: "春酒變裝投票",
-      description: "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他選項更改選擇！",
+      description: "投票過程與結果採完全匿名制，可直接利用搜尋尋找變裝者的名稱喔。截止時間前皆可自由點擊其他選項更改選擇！",
       deadline: getDefaultDeadlineISO(), // 預設為 24 小時後
       manualClosed: false,
       liffId: "", // 儲存管理員設定的真實 LIFF ID
@@ -1904,7 +1904,7 @@
     function loadPreset(type) {
       if (type === 'restaurant') {
         appState.title = "春酒變裝投票";
-        appState.description = "需登入 LINE 帳號驗證一人一票防灌票，投票過程與結果採完全匿名制，不公開個別投票紀錄。截止時間前皆可自由點擊其他選項更改選擇！";
+        appState.description = "投票過程與結果採完全匿名制，可直接利用搜尋尋找變裝者的名稱喔。截止時間前皆可自由點擊其他選項更改選擇！";
         appState.options = [
           { id: "opt_r1", text: "台北君悅酒店 - 凱菲屋自助餐" },
           { id: "opt_r2", text: "欣葉台菜 創始店（經典桌菜）" },
