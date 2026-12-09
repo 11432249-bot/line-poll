@@ -1292,7 +1292,8 @@
           const deadlineDate = new Date(appState.deadline);
           const diff = deadlineDate.getTime() - Date.now();
           if (diff <= 0) {
-            renderAll();
+            if (isPollClosed()) renderAll();
+            else countdownEl.textContent = '確認投票狀態中…';
             return;
           }
           const month = deadlineDate.getMonth() + 1;
@@ -2149,6 +2150,10 @@
   <script>
     // ===== 雲端同步（Google 試算表）與即時排行榜 =====
     let cloudCounts = {}, cloudTotal = 0, cloudReady = false, saveTimer = null;
+
+    // 雲端設定還沒回來前，不用瀏覽器裡舊的截止時間判斷（避免短暫閃現「已截止」）
+    const localIsPollClosed = isPollClosed;
+    isPollClosed = function () { return cloudReady ? localIsPollClosed() : false; };
     const adminPwd = () => sessionStorage.getItem('line_poll_admin_pwd') || '';
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -2189,7 +2194,7 @@
         const inLine = liff.isInClient();
         liff.logout();
         if (!inLine) liff.login({ redirectUri: cleanUrl() });
-        else showToast('登入已過期，請關閉後重新點連結', 'error');
+        else if (!autoReenter()) showToast('登入已過期，請關閉後重新點連結', 'error');
         return;
       }
       const text = { password: '管理員密碼錯誤', option: '此選項已被移除' }[e.message];
@@ -2289,6 +2294,7 @@
     exportToCSV = async function () { await refreshBoard(); localCSV(); };
 
     // ===== LINE 登入：逾時保護、自動重新進入 =====
+    const RETRY_KEY = 'line_login_retry';
     const withTimeout = (promise, ms, name) => Promise.race([promise,
       new Promise((_, reject) => setTimeout(() => reject(new Error(name + ' 逾時')), ms))]);
 
@@ -2297,6 +2303,17 @@
       ['code', 'state', 'liffClientId', 'liffRedirectUri', 'liff.state', 'friendship_status_changed'].forEach(k => q.delete(k));
       const query = q.toString();
       return location.origin + location.pathname + (query ? '?' + query : '');
+    }
+
+    // 自動做一次「跳出去再進來」，最多 2 次，避免無限重整
+    function autoReenter() {
+      try {
+        const n = Number(sessionStorage.getItem(RETRY_KEY) || 0);
+        if (n >= 2) return false;
+        sessionStorage.setItem(RETRY_KEY, n + 1);
+      } catch (e) { return false; }
+      setTimeout(() => location.replace(cleanUrl()), 600);
+      return true;
     }
 
     async function readLineUser() {
@@ -2335,7 +2352,7 @@
       try {
         if (typeof liff === 'undefined') throw new Error('LINE SDK 沒有載入');
         if (!isLiffReady) {
-          await withTimeout(liff.init({ liffId: getActiveLiffId() }), 20000, 'LINE 初始化');
+          await withTimeout(liff.init({ liffId: getActiveLiffId() }), 10000, 'LINE 初始化');
           isLiffReady = true;
         }
         inClient = liff.isInClient();
@@ -2350,24 +2367,30 @@
       updateLoginGateUI();
 
       if (currentUser) {
+        try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {}
         document.getElementById('login-status')?.remove();
         document.getElementById('liff-mode-label').textContent = 'LINE LIFF 官方認證已登入';
         renderAll();
         refreshBoard();
+      } else if ((inClient || returned || problem.includes('逾時')) && autoReenter()) {
+        btn.disabled = true;
+        btn.textContent = '正在重新進入，請稍候…';
       } else if (inClient || returned) {
         showLoginStatus(`登入未完成（${problem}｜${inClient ? 'LINE 內' : '瀏覽器'}）。請關閉本頁，再點一次投票連結。`);
       }
     };
 
     handleLineLoginClick = async function () {
+      try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {}
       await initLineAuth();
-      if (currentUser || !isLiffReady) return;
-      if (liff.isInClient()) return;
+      if (currentUser || !isLiffReady) { if (!currentUser) autoReenter(); return; }
+      if (liff.isInClient()) { autoReenter(); return; }
       liff.login({ redirectUri: cleanUrl() });
     };
 
     // 從授權頁返回或切回畫面時，自動接續登入
-        document.addEventListener('visibilitychange', () => { if (!document.hidden && !currentUser && isLiffReady) initLineAuth(); });
+        window.addEventListener('pageshow', e => { if (e.persisted && !currentUser) location.replace(cleanUrl()); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !currentUser && isLiffReady) initLineAuth(); });
 
     window.addEventListener('load', () => {
       const pwdBox = document.getElementById('admin-password-input');
