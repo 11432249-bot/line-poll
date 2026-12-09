@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LINE春酒投票</title>
+  <!-- LINE LIFF SDK v2（最先載入，登入越早開始越快） -->
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Noto Sans TC & Inter -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <!-- SheetJS for real .xlsx Excel export & import -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
-  <!-- LINE LIFF SDK v2 -->
-  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script async src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- Lucide Icons（背景載入，載入完再畫圖示） -->
+  <script async src="https://unpkg.com/lucide@latest" onload="lucide.createIcons()"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -780,6 +780,16 @@
       MAX_OPTIONS: 100,
       STORAGE_KEY: "line_anonymous_poll_v1"
     };
+
+    // 提早開始 LINE 初始化（不等網頁其他部分載入完）
+    let earlyLiffId = '', earlyLiffInit = null;
+    try {
+      earlyLiffId = (CONFIG.LIFF_ID || '').trim();
+      if (earlyLiffId && typeof liff !== 'undefined') {
+        earlyLiffInit = liff.init({ liffId: earlyLiffId });
+        earlyLiffInit.catch(() => {});
+      }
+    } catch (e) { earlyLiffInit = null; }
 
     // 應用程式全域狀態
     let appState = {
@@ -2352,7 +2362,7 @@
       try {
         if (typeof liff === 'undefined') throw new Error('LINE SDK 沒有載入');
         if (!isLiffReady) {
-          await withTimeout(liff.init({ liffId: getActiveLiffId() }), 10000, 'LINE 初始化');
+          await withTimeout((earlyLiffInit && earlyLiffId === getActiveLiffId()) ? earlyLiffInit : liff.init({ liffId: getActiveLiffId() }), 10000, 'LINE 初始化');
           isLiffReady = true;
         }
         inClient = liff.isInClient();
