@@ -6,32 +6,6 @@
   <title>LINE春酒投票</title>
   <!-- LINE LIFF SDK v2（最先載入，登入越早開始越快） -->
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script>
-    // ===== 診斷（測試用，確認原因後會移除）=====
-    (function () {
-      var K = 'diag_log';
-      var log = [];
-      try { log = JSON.parse(sessionStorage.getItem(K) || '[]'); } catch (e) {}
-      var round = log.filter(function (x) { return x.indexOf('==== 第') === 0; }).length + 1;
-      window.diag = function (m) {
-        log.push((log.length ? '' : '') + Math.round(performance.now()) + 'ms ' + m);
-        try { sessionStorage.setItem(K, JSON.stringify(log.slice(-60))); } catch (e) {}
-        var el = document.getElementById('diag-box');
-        if (!el && document.body) {
-          el = document.createElement('pre'); el.id = 'diag-box';
-          el.style.cssText = 'margin:8px;padding:8px;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all;background:#fff8dc;border:1px solid #e5c100;color:#333;border-radius:8px';
-          el.onclick = function () { try { sessionStorage.removeItem(K); } catch (e) {} el.remove(); };
-          document.body.appendChild(el);
-        }
-        if (el) el.textContent = '【診斷資料，請截圖】\n' + log.join('\n');
-      };
-      log.push('==== 第 ' + round + ' 次載入 ====');
-      var ua = navigator.userAgent;
-      window.diag('頁面開始 SDK=' + (typeof liff) + ' ' + (ua.match(/Android [\d.]+|iPhone OS [\d_]+/) || ['?'])[0] + ' ' + (ua.match(/Line\/[\d.]+/) || ['非LINE'])[0] + ' ' + (ua.match(/Chrome\/[\d]+/) || ['?'])[0]);
-      document.addEventListener('DOMContentLoaded', function () { window.diag('DOMContentLoaded'); });
-      window.addEventListener('load', function () { window.diag('全部載入完成 load'); });
-    })();
-  </script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Noto Sans TC & Inter -->
@@ -812,10 +786,8 @@
     try {
       earlyLiffId = (CONFIG.LIFF_ID || '').trim();
       if (earlyLiffId && typeof liff !== 'undefined') {
-        window.diag && diag('開始 liff.init');
         earlyLiffInit = liff.init({ liffId: earlyLiffId });
-        earlyLiffInit.then(() => window.diag && diag('liff.init 完成 登入=' + liff.isLoggedIn() + ' 在LINE內=' + liff.isInClient() + ' OS=' + liff.getOS() + ' v' + liff.getVersion()),
-                           e => window.diag && diag('liff.init 失敗 ' + (e && (e.code || '') + ' ' + (e && e.message || e))));
+        earlyLiffInit.catch(() => {});
       }
     } catch (e) { earlyLiffInit = null; }
 
@@ -2350,7 +2322,6 @@
         if (n >= 2) return false;
         sessionStorage.setItem(RETRY_KEY, n + 1);
       } catch (e) { return false; }
-      window.diag && diag('自動重新載入');
       setTimeout(() => location.replace(cleanUrl()), 600);
       return true;
     }
@@ -2381,7 +2352,6 @@
     initLineAuth = async function () {
       if (loginRunning || currentUser) return;
       loginRunning = true;
-      window.diag && diag('開始登入流程 網址參數=' + (location.search || '無'));
       const btn = document.querySelector('#line-login-gate button');
       const label = btn.innerHTML;
       btn.disabled = true;
@@ -2396,12 +2366,10 @@
           isLiffReady = true;
         }
         inClient = liff.isInClient();
-        window.diag && diag('初始化通過 登入=' + liff.isLoggedIn());
-        if (liff.isLoggedIn()) { currentUser = await readLineUser(); window.diag && diag('讀到使用者=' + !!currentUser); }
+        if (liff.isLoggedIn()) currentUser = await readLineUser();
         if (!currentUser) problem = '尚未取得登入狀態';
       } catch (e) {
         problem = e.message || String(e);
-        window.diag && diag('登入流程出錯 ' + problem);
       }
       loginRunning = false;
       btn.disabled = false;
@@ -2409,7 +2377,6 @@
       updateLoginGateUI();
 
       if (currentUser) {
-        window.diag && diag('登入成功，進入投票頁');
         try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {}
         document.getElementById('login-status')?.remove();
         document.getElementById('liff-mode-label').textContent = 'LINE LIFF 官方認證已登入';
